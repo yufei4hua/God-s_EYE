@@ -80,11 +80,11 @@ await run(variant,async page=>{
   await page.$eval('#content textarea',(t,s)=>{t.value=s},meta.scramble)
   await button('应用打乱')
   await pause(200)
-  await page.keyboard.press('Space')
+  await page.keyboard.press('Space',{delay:240})
   if(standard){
     assert.equal(await page.$eval('body',e=>e.dataset.phase),'inspection')
     await pause(2200)
-    await page.keyboard.press('Space')
+    await page.keyboard.press('Space',{delay:240})
   }
   assert.equal(await page.$eval('body',e=>e.dataset.phase),'running')
   await page.evaluate(()=>source.play())

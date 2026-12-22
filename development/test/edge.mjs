@@ -19,6 +19,7 @@ export async function run(target,fn){
  if(!chrome)throw Error('请用 CHROME 指定已安装的 Chrome、Chromium 或 Edge 可执行文件')
  if(target==='pressure.html'||target==='render.html')target='dist/'+target
  const browser=await p.launch({executablePath:chrome,headless:true,args:[
+  ...(process.env.GE_VULKAN==='1'?['--enable-features=Vulkan','--use-angle=vulkan']:[]),
   '--no-first-run','--no-default-browser-check','--disable-background-networking',
   '--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--disable-background-timer-throttling','--disable-renderer-backgrounding']})
  let code=0

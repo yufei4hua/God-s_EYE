@@ -18,7 +18,7 @@ const names=new Map([...groups,...pairs].map(([key,label])=>[label,key]))
 for(const name of ['XC','XXC','XXXC'])names.set(name,'cross')
 
 // 只有带计时的真实分段才能产生数值。明确跳过、随十字完成或同步完成的段不额外耗时。
-// ZBLL 保持独立，不人为拆出 OLL 和 PLL。抢表的分段时长沿用复盘里的实际动作时间。
+// ZBLL 保持独立，不人为拆出 OLL 和 PLL。阶段耗时与复盘中的执行时间一致。
 export function phaseTimes(row){
   const phases=row.result?.phases
   if(!eligible(row)||row.dnf||!row.result?.ok||!phases?.timed||!Array.isArray(phases.chapters))return null

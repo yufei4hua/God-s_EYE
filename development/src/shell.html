@@ -53,12 +53,12 @@ main{height:calc(100dvh - 72px);min-height:510px;display:grid;grid-template-colu
 .labels span:last-child,.badge{text-align:right}
 .score{width:100%;height:45px;border-bottom:1px solid #e8edf3;font-size:14px}
 .score:hover:enabled,.score:focus-visible{background:var(--wash)}
-.score:first-child{background:#edf2ff;box-shadow:inset 3px 0 var(--blue)}
+body:not(.review-open) .score:first-child,.score[aria-current]{background:#edf2ff;box-shadow:inset 3px 0 var(--blue)}
 .score:focus-visible{outline-offset:-2px}
 .score .ordinal{font-size:12px;color:var(--muted)}
 .score .value{font-size:16px;font-weight:600}
 .score .average{color:var(--muted)}
-.score:first-child .value{color:var(--blue)}
+body:not(.review-open) .score:first-child .value,.score[aria-current] .value{color:var(--blue)}
 .score.dnf .value{color:#ab3908}
 .late-flag,.late-alert,.move.late-step:not(.current){background:#fff1ae;color:#694900}
 .late-flag{display:block;width:fit-content;font:600 11px/15px var(--ui);padding:0 5px;border-radius:4px}
@@ -249,16 +249,27 @@ dialog.review.expanded{width:min(1120px,96vw);max-height:95dvh}
 .move.done{color:var(--muted)}
 .move:hover,.move.part{background:var(--wash);color:var(--blue)}
 .move.current{background:var(--blue);color:white}
-.phase-row{display:grid;grid-template-columns:minmax(0,1fr) 20% 15% 18%;align-items:center;
-  width:100%;text-align:right;font-size:14px;min-height:40px;border-bottom:1px solid var(--line);padding:5px 8px}
-.phase-row.th{font-size:12px;color:var(--muted);min-height:26px}
-.phase-row>span:first-child{text-align:left}
-.phase-row .chapter-title{font-weight:530}
-.chapter small{display:block;font-size:11.5px;font-weight:400}
+.phase-table{width:100%;border-collapse:collapse;font-size:14px;text-align:right;font-variant-numeric:tabular-nums}
+.phase-table :is(td,th){padding:5px 4px;white-space:nowrap}
+.phase-table :is(td,th):first-child{text-align:left;white-space:normal}
+.phase-table thead th{color:var(--muted);font-size:12px;font-weight:500}
+.phase-table :is(td,th):nth-child(6){text-align:center}
+.phase-table tbody td{border-block:1px solid var(--line);height:40px;cursor:pointer}
+.phase-table .chapter{display:block;width:100%;text-align:left}
+.phase-table .chapter-title{font-weight:550;white-space:nowrap}
+.chapter small{display:block;font-size:11.5px;font-weight:400;color:var(--muted)}
 .chapter .tech{color:var(--mint);font-weight:600}
-.chapter:not(.current):hover{background:var(--cloud)}
-.chapter.current{color:var(--blue);background:var(--wash);border-radius:6px;border-color:transparent}
-.phase-row.total{font-weight:600;border:0}
+.phase-row:hover td:not(.phase-subtotal){background:var(--cloud)}
+.phase-row:has(.current) td:not(.phase-subtotal){background:var(--wash);color:var(--blue)}
+.phase-table .phase-pause,.phase-row:has(.current) td.phase-pause{color:#d55d65}
+.phase-table td.phase-subtotal{cursor:default;border-left:1px solid var(--line);padding-inline:7px}
+.phase-subtotal[data-group]{background:#f1f5ff;color:#244da9;font-weight:600}
+.phase-subtotal[data-group=OP]{background:#edf9f5;color:#08735e}
+.phase-subtotal strong{display:block;font-size:12px;margin-bottom:4px}
+.phase-table tfoot{font-weight:600}
+.phase-table tfoot :is(td,th){padding-block:10px}
+.phase-table~.note{margin:4px 0;font-size:12px}
+.phase-table .ll-compare{position:static;transform:none;padding:2px 3px;margin-top:3px}
 .record-tools{border-top:1px solid var(--line);margin-top:18px;padding:14px 0 0;flex-wrap:wrap}
 .record-tools .release{margin-left:auto;color:var(--orange)}
 .facts{padding-top:14px;font-size:13px;color:var(--muted)}
@@ -270,7 +281,7 @@ dialog.review.expanded{width:min(1120px,96vw);max-height:95dvh}
   .review .dialog-head{padding-top:8px;padding-bottom:0}
   .review .screen{max-height:34dvh}
   .review .net-stage .net{width:53%}
-  .phase-row{min-height:35px}
+  .phase-table tbody td{height:35px}
   .moves{max-height:136px}
 }
 @media (max-width:900px){
@@ -294,7 +305,9 @@ dialog.review.expanded{width:min(1120px,96vw);max-height:95dvh}
   .review .active-step{font-size:11px}
   .record-tools>*{font-size:12px}
   .record-tools .light{padding:6px 8px}
-  .phase-row{font-size:13px}
+  .phase-table{font-size:12px}
+  .phase-table :is(td,th),.phase-table td.phase-subtotal{padding-inline:2px}
+  .phase-table .chapter-title{white-space:normal}
 }
 
 /* 原片和模型沿用同一条时间轴。 */
@@ -354,6 +367,8 @@ dialog.review.expanded{width:min(1120px,96vw);max-height:95dvh}
 #captureHint{max-width:100%;line-height:1.4}
 #captureHint.busy{color:var(--blue)}
 #captureHint.recording{color:#c34824}
+#captureHint.realtime{color:var(--mint)}
+#captureHint.warning{color:var(--orange);font-weight:550}
 #toast{pointer-events:none}
 .score .ordinal small{display:block;font-size:10px}
 .score .average{font-size:13px}
@@ -571,6 +586,7 @@ dialog .review-mark{display:inline-block;color:#975819;font:500 12px var(--ui)}
     <button id="importVideo" class="link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14v4q0 2 2 2h14q2 0 2-2v-4M12 4v11m-5-5 5 5 5-5"/></svg>导入录像</button>
     <button id="usb" class="light" title="笔记本内置摄像头或 USB 外接相机"><i data-icon="cam"></i>电脑相机<b class="lamp"></b></button>
     
+    <button id="reviewToggle" class="light" aria-controls="dialog" aria-expanded="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M14 4v16"/></svg>复盘</button>
     <button id="settings" class="icon" title="训练设置" aria-label="训练设置"><i data-icon="settings"></i></button>
   </div>
 </header>
@@ -699,12 +715,13 @@ dialog .review-mark{display:inline-block;color:#975819;font:500 12px var(--ui)}
           <p id="methodNote"></p>
           <p>曲线按停表顺序排列，横轴为每组最后一把的编号。移动指针查看，点击固定，左右键逐把切换。估时和打乱错误不计入。快慢对比采用前一组不重叠的成绩。</p>
           <p>分步只取同一组内带分段时间的有效复盘，按各步实际样本求算术平均。DNF、无录像且无手序、缺失的分段都不补零。明确跳过或同步完成的步骤单独耗时为 0。</p>
-          <p>Cross 包含 XC、XXC 和 XXXC。ZBLL 单列。F2L 按完成顺序分组，收尾是最后一步到停表的间隔。出现抢表时，分段仍算到实际末步。</p>
+          <p>Cross 包含 XC、XXC 和 XXXC。ZBLL 单列。F2L 按完成顺序分组。各阶段只统计执行时间，收尾是最后一步到停表的间隔。</p>
         </details>
       </div>
     </div>
   </section>
 </main>
+<div id="reviewGrip" role="separator" aria-controls="dialog" aria-label="调整复盘宽度" aria-orientation="vertical" aria-valuemin="440" title="拖动或按左右方向键调整宽度" tabindex="0" hidden></div>
 <dialog id="dialog" aria-labelledby="title">
   <div class="dialog-head"><h2 id="title"></h2><button id="dismiss" class="icon" aria-label="关闭"><i data-icon="close"></i></button></div>
   <div id="content"></div>

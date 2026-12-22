@@ -1,3 +1,4 @@
+import {reviewDock} from './review-dock.js'
 import {videoHealth} from '../capture/video-health.js'
 import {classic,installed,puzzleOf,puzzleId,targetOf,decoderFor,visual,samePractice} from '../core/projects.js'
 import {Gan} from '../adapters/puzzles/333/smart/gan.js'
@@ -149,6 +150,8 @@ async function station(){
   function paint(){
     const filter=$('filter').value
     const group=records.filter(r=>groupKey(r)===currentGroup.id)
+    $('reviewToggle').hidden=!group.length
+    if(reviewDock.open&&!group.some(r=>r.record_id===detail.id))modal.close()
     const shown=filtered(group,filter)
     const valid=shown.filter(eligible)
     analysis.refresh(shown)
@@ -172,12 +175,14 @@ async function station(){
       if(qualified)j++
       const label=r.dnf?'DNF':r.estimated?(r.analysis==='ready'?'≈'+clock(r.duration_ms,2):'—'):clock(r.duration_ms)
       button.append(title,el('span','value',label),el('span','average',clock(avg,2)),el('span','badge '+kind,status))
+      button.dataset.record=r.record_id
       button.disabled=timer.phase!=='idle'
       button.title='第 '+r.num+' 把 · '+status
       if(exporting.active)exporting.bind(button,r)
       else button.onclick=()=>detail.show(r.record_id).catch(e=>toast(e.message))
       $('rows').append(button)
     }
+    reviewDock.highlight()
     $('stats').replaceChildren()
     for(const [name,v] of [['最佳',clean.length?best:null],['平均',mean],['Ao5',trimmed(valid,5)],['Ao12',trimmed(valid,12)]]){
       const stat=el('div','stat')
@@ -216,7 +221,7 @@ async function station(){
   async function changed(id,notify=true){
     if(notify)channel?.postMessage(id)
     await refresh()
-    if(detail.id===id&&modal.active)await detail.show(id)
+    if(detail.targetId===id&&modal.active&&detail.canOpen())await detail.show(id)
   }
   const savingMedia=new Set()
   async function saveMedia(id,...args){
@@ -247,15 +252,34 @@ async function station(){
         toast('另一个窗口正在处理本把')
       })
     }finally{
+      if(live)processor.cancelLive(live)
       progress.delete(id);inFlight.delete(id)
       await changed(id)
+    }
+  }
+  // 过载时优先交付已经复原的实时手序。复查只补充诊断，不改写成绩、判定和复盘。
+  async function reviewLive(id,jobStarted,initial,file,opts,mark,result){
+    let review
+    try{
+      const answer=await processor.submit({id:'review:'+id,initial,file,opts,mark,review:true})
+      const {ok,reason,info,attempts,method,stopCheck}=answer
+      const same=ok&&answer.events.map(e=>e.move).join(' ')===result.events.map(e=>e.move).join(' ')
+      review={ok,reason,info,attempts,method,stopCheck,same}
+    }catch(e){
+      if(e.name==='AbortError')return
+      review={ok:false,reason:e.message}
+    }
+    if(await store.addReview(id,jobStarted,review)){
+      channel?.postMessage(id)
+      await refresh()
+      if(detail.id===id&&detail.latest?.jobStarted===jobStarted&&modal.active)detail.showReview(review)
     }
   }
   async function compute(record,file,live,options,again){
     const id=record.record_id
     const before=performance.now()
     try{
-      const patch={analysis:processor.busy?'queued':'working',options,jobStarted:Date.now(),
+      const patch={analysis:!live&&processor.offlineBusy?'queued':'working',options,jobStarted:Date.now(),
         cameraSide:record.cameraSide||options.cameraSide||store.cfg.cameraSide}
       if(!await store.update(id,patch))return
       if(!classic(record)){
@@ -276,6 +300,7 @@ async function station(){
       const update=record.mode==='blind'?finishBlind(record,result):await finish(record,result)
       update.perception=store.temporary?null:result.perception??null
       update.result.alternative=result.alternative
+      if(result.reviewNeeded&&update.result.ok)update.result.reviewRequested=true
       update.result.stopMark=mark
       update.result.build=globalThis.GE_BUILD?.revision
       update.lastRetry=null
@@ -286,7 +311,9 @@ async function station(){
       }else{
         update.result.wait=performance.now()-before
         if(!again&&!record.imported)update.result.feedback=performance.timeOrigin+performance.now()-record.stopped_at
-        await store.update(id,update)
+        const saved=await store.update(id,update)
+        if(saved&&update.result.reviewRequested)
+          reviewLive(id,patch.jobStarted,record.initial,file,options,mark,result).catch(e=>toast('原片复查 · '+e.message))
       }
     }catch(e){
       const keep=again&&record.result?.ok
@@ -316,29 +343,43 @@ async function station(){
     await refresh()
     if(display&&rev===modal.revision)await detail.show(r.record_id)
   }
+  const holdMs=200
+  const needsHold=()=>timer.phase==='inspection'||timer.phase==='idle'&&mode==='blind'
   function hint(){
     const step=timer.phase
-    const live=step!=='idle'
     const record=records.find(r=>r.record_id===lastId)
     const busy=records.find(r=>groupKey(r)===currentGroup.id&&active(r))
     $('phase').textContent=step==='inspection'?'观察':step==='running'?'计时中':timer.armed?(mode==='blind'?'松开起表':'松开进入观察'):lastId?'本次成绩':'准备就绪'
-    $('hint').replaceChildren(el('kbd','',matchMedia('(pointer:coarse)').matches?'轻触':'空格'),
-      el('span','',step==='inspection'?'起表':step==='running'?'停表':mode==='blind'?'起表 · 含记忆':'进入观察'))
+    const touch=matchMedia('(pointer:coarse)').matches
+    $('hint').replaceChildren(el('kbd','',touch?'轻触':step==='running'?'任意键':'空格'),
+      el('span','',step==='running'?'停表':!needsHold()?'进入观察':
+        (touch?'起表':'按住 0.2 秒，松开起表')+(mode==='blind'?' · 含记忆':'')))
     if(exporting.active){
       $('phase').textContent='选择成绩'
       $('hint').replaceChildren(el('kbd','','Esc'),el('span','','退出多选'))
     }
+    captureStatus(step,record,busy)
+  }
+  function captureStatus(step,record,busy){
     const tip=$('captureHint')
-    tip.className=''
-    if(live){
+    if(step==='idle'||!camera.recording)tip.className=''
+    if(step!=='idle'){
       if(mode==='smart')tip.textContent=gan.status()
-      else if(step==='running'&&verified?.status==='wrong'){
-        tip.textContent='打乱错误 · 本把跳过解算'
-        tip.className='recording'
-      }else if(camera.recording){
-        const rec=camera.recording
-        tip.textContent=rec.warning||((rec.live?'录像与识别中':'录像中')+(step==='inspection'?' · Esc 取消':''))
-        tip.className='recording'
+      else if(camera.recording){
+        const rec=camera.recording,run=rec.live
+        let state='录像中',kind='recording'
+        if(run?.error){state='仅录像 · '+run.error.message+'，停表后解算';kind='warning'}
+        else if(run?.starting)state='录像中 · 实时识别预热中'
+        else if(run){
+          const behind=run.unread>=Math.ceil(run.limit*.75)
+          state=behind?'识别积压 '+run.unread+' 帧':'录像与识别中'
+          if(run.drops)state+=' · 已跳过 '+run.drops+' 帧'
+          kind=behind?'warning':'realtime'
+        }else if(liveVision())state='仅录像 · 同步识别已关闭'
+        if(step==='running'&&verified?.status==='wrong')state+=' · 打乱可能不符，仍按给定公式解算'
+        const text=(rec.warning?rec.warning+' · ':'')+state+(step==='inspection'?' · Esc 取消':'')
+        if(tip.textContent!==text)tip.textContent=text
+        tip.className=rec.warning?'warning':kind
       }else tip.textContent=step==='inspection'?'仅计时 · Esc 取消':'仅计时'
     }else if(busy){
       const p=progress.get(busy.record_id)
@@ -359,9 +400,11 @@ async function station(){
     else if(record)tip.textContent=badge(record)[0]
     else tip.textContent=mode==='smart'?'请先连接智能魔方':mode==='blind'?'连接相机后，起表即开始录像':'连接相机后，进入观察即开始录像'
   }
+  let lastHint=0
   function tick(){
     cancelAnimationFrame(frame)
     const p=timer.phase,t=performance.now()
+    if(p!=='idle'&&camera.recording&&t-lastHint>=250){lastHint=t;captureStatus(p)}
     if(p==='inspection'){
       // 画面中断后让提示与起表时采用的核验结果同步。
       if(inspection&&$('verification').dataset.status==='wrong'&&inspection.status(t/1000).status!=='wrong')
@@ -372,7 +415,12 @@ async function station(){
       document.body.classList.toggle('ending',left<=3)
     }else if(p==='running')digits(clock(t-timer.start))
     else digits(records.find(r=>r.record_id===lastId)?.dnf?'DNF':clock(timer.last||0))
-    if(p!=='idle')frame=requestAnimationFrame(tick)
+    if(timer.armed&&needsHold()){
+      const ready=timer.ready(t)
+      document.body.classList.toggle('armed',ready)
+      $('phase').textContent=ready?'松开起表':'继续按住'
+    }
+    if(p!=='idle'||timer.armed&&needsHold())frame=requestAnimationFrame(tick)
   }
   function display(){
     const idle=timer.phase==='idle'
@@ -380,6 +428,11 @@ async function station(){
     document.body.classList.toggle('armed',timer.armed)
     if(timer.phase!=='inspection')document.body.classList.remove('ending')
     for(const b of document.querySelectorAll('.bar button,.scramble button,.ledger button,.smart-bar button,#preview,#engineStatus,#trend'))b.disabled=!idle
+    $('dialog').inert=$('reviewGrip').inert=!idle
+    if(!idle&&reviewDock.open){
+      detail.cleanup?.pause?.()
+      $('dialog').querySelector('video')?.pause()
+    }
     if(mode==='smart')smartStatus()
     $('filter').disabled=!idle
     lockGroups()
@@ -390,16 +443,11 @@ async function station(){
     const id=snapshot.record_id
     const source={...snapshot,duration_ms,inspection_ms,stopped_at,sync:{start:inspection_ms/1000},
       verification:payload.verification}
-    if(source.verification?.status==='wrong'){
-      Object.assign(source,{wrong:true,check:'wrong',analysis:'skipped'})
-    }
+    if(source.verification?.status==='wrong')source.check='wrong'
     if(smart){
       const moves=smart.moves
       source.analysis='failed'
       source.result={ok:false,reason:'智能魔方的动作未能复原。'}
-      if(smart.inspection?.length){
-        source.dnf=true;source.prestart={count:smart.inspection.length}
-      }
       try{
         const phases=await analyze(snapshot.initial,moves,duration_ms)
         source.result={ok:true,events:moves,final:solved,phases}
@@ -407,16 +455,22 @@ async function station(){
       }catch(e){source.result.reason=e.message}
     }
     if(recording){
-      if(!source.wrong&&classic(source)&&visual(source))source.stopCheck={status:'pending'}
+      if(classic(source)&&visual(source)){
+        source.stopCheck={status:'pending'}
+        if(!recording.live)source.liveDisabled=true
+      }
       Object.assign(source,{options:recording.opts,camera:recording.kind,cameraSide:recording.opts.cameraSide,
         media_note:recording.warning||null})
     }
     const record=await store.insert(source)
     if(recording){
       saveMedia(id,recording.file,snapshot.keep,(inspection_ms+duration_ms)/1000,recording.recorder?.stats).catch(e=>toast(e.message))
-      if(!record.wrong&&visual(record))run(record,recording.file,recording.live,recording.opts).catch(e=>toast(e.message))
+      if(visual(record))run(record,recording.file,recording.live,recording.opts).catch(e=>toast(e.message))
     }else channel?.postMessage(id)
     await refresh()
+    if(lastId===id&&payload.review===detail.request&&payload.review?.revision===modal.revision&&
+      reviewDock.available&&!modal.blocking&&!exporting.active)
+      detail.show(id).catch(e=>toast(e.message))
   }
   const timer=new Timer({
     observe(t){
@@ -436,7 +490,6 @@ async function station(){
     run(_,t){
       verified=inspection?.status(t/1000)
       stopCheck()
-      if(verified?.status==='wrong')camera.skipAnalysis()
       if(mode==='smart')gan.start(t)
     },
     cancel(){
@@ -447,6 +500,7 @@ async function station(){
     stop(payload,t){
       payload.verification=verified
       lastId=payload.snapshot.record_id
+      if(reviewDock.available)payload.review=detail.reserve(lastId)
       $('filter').value='all'
       $('history').scrollTop=0
       const smart=mode==='smart'?gan.stop(t):null
@@ -458,10 +512,10 @@ async function station(){
         if(commit.done)return
         commit.done=true;finishCapture=null
         const recording=smart?null:camera.stop()
-        saveAttempt(payload,smart,recording).catch(e=>{if(recording?.live)processor.cancelLive();toast('保存本把失败 · '+e.message)})
+        saveAttempt(payload,smart,recording).catch(e=>{if(recording?.live)processor.cancelLive(recording.live);toast('保存本把失败 · '+e.message)})
           .finally(()=>{saving.delete(pending);saved()})
       }
-      if(camera.recording&&payload.verification?.status!=='wrong'){
+      if(camera.recording){
         finishCapture=commit
         setTimeout(commit,410)
       }else commit()
@@ -469,41 +523,58 @@ async function station(){
     }
   })
   function keyboard(e){
-    return e.code==='Space'&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!modal.active&&!analysis.visible&&
+    return e.code==='Space'&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!modal.blocking&&!analysis.visible&&
       !e.target.closest('select,textarea,input,[contenteditable=true]')
   }
-  let pressed=false
-  function down(){
-    if(pressed||switching||modal.active||analysis.visible||exporting.active)return
-    pressed=true;timer.down(performance.now());display()
+  let pressed=null
+  function down(input,t=performance.now()){
+    if(pressed!=null||switching||modal.blocking||analysis.visible||exporting.active)return
+    if(timer.phase!=='running')pressed=input
+    timer.down(t,input==='Space'&&needsHold()?holdMs:0)
+    display()
   }
-  function up(){
-    if(!pressed)return
-    pressed=false;timer.up(performance.now());display()
+  function up(input,t=performance.now()){
+    if(pressed!==input)return
+    pressed=null;timer.up(t);display()
   }
+  function release(){
+    if(pressed!=null){pressed=null;timer.armed=false;display()}
+  }
+  // 使用同一时钟的按键时间，避免主线程忙时把短按误判为长按。
   window.addEventListener('keydown',e=>{
-    if(e.code==='Escape'&&!modal.active){
+    if(timer.phase!=='running'||e.repeat)return
+    e.preventDefault();e.stopImmediatePropagation()
+    timer.down(e.timeStamp);display()
+  },true)
+  window.addEventListener('keydown',e=>{
+    if(e.defaultPrevented||e.isComposing)return
+    if(e.code==='Escape'&&!modal.blocking){
       if(exporting.active){e.preventDefault();exporting.close();return}
       if(analysis.visible){e.preventDefault();analysis.show(false);return}
-      if(timer.phase==='inspection'){e.preventDefault();timer.cancel();pressed=false;display()}
+      if(timer.phase==='inspection'){
+        e.preventDefault();timer.cancel();pressed=null;display()
+        if(reviewDock.open&&active(detail.latest))detail.show(detail.targetId).catch(e=>toast(e.message))
+      }
+      else if(reviewDock.open)modal.close()
       return
     }
     if(!keyboard(e)||exporting.active)return
-    if(e.target.closest('button')&&e.target.matches(':focus-visible')&&timer.phase==='idle')return
+    if(e.target.closest('button')&&e.target.matches(':focus-visible')&&timer.phase==='idle'&&
+      !e.target.closest('.review-open #dialog,.review-open .score'))return
     e.preventDefault()
-    if(!e.repeat)down()
+    if(!e.repeat)down('Space',e.timeStamp)
   })
   window.addEventListener('keyup',e=>{
-    if(e.code==='Space'&&pressed){e.preventDefault();up()}
+    if(e.code==='Space'&&pressed==='Space'){e.preventDefault();up('Space',e.timeStamp)}
   })
-  window.addEventListener('blur',()=>{if(pressed){pressed=false;timer.armed=false;display()}})
+  window.addEventListener('blur',release)
   $('stage').onpointerdown=e=>{
     if(e.button!==0||!e.isPrimary)return
-    $('stage').setPointerCapture(e.pointerId);e.preventDefault();down()
+    $('stage').setPointerCapture(e.pointerId);e.preventDefault();down(e.pointerId)
   }
-  $('stage').onpointerup=e=>{if(e.isPrimary)up()}
-  $('stage').onpointercancel=()=>{pressed=false;timer.armed=false;display()}
-  $('stage').onkeydown=e=>{if(e.key==='Enter'&&!e.repeat){down();up()}}
+  $('stage').onpointerup=e=>{if(e.isPrimary)up(e.pointerId)}
+  $('stage').onpointercancel=e=>{if(pressed===e.pointerId)release()}
+  $('stage').onkeydown=e=>{if(e.key==='Enter'&&!e.repeat){down('Enter');up('Enter')}}
   function applyFilter(value){
     $('filter').value=value
     size=100
@@ -514,8 +585,15 @@ async function station(){
     filter:applyFilter,back:()=>analysis.show(false),
     openReview:id=>detail.show(id).catch(e=>toast(e.message))
   })
+  reviewDock.bind(()=>{
+    if(reviewDock.open)return modal.close()
+    const group=records.filter(r=>groupKey(r)===currentGroup.id)
+    const record=group.find(r=>r.record_id===reviewDock.selected)||group[0]
+    if(record)detail.show(record.record_id).catch(e=>toast(e.message))
+  })
   $('openAnalysis').onclick=$('trend').onclick=()=>{
-    if(timer.phase!=='idle'||pressed||timer.armed||modal.active)return
+    if(timer.phase!=='idle'||pressed||timer.armed||modal.blocking)return
+    if(reviewDock.open)modal.close()
     analysis.show(!analysis.visible)
     if(analysis.visible)paint()
   }
@@ -545,9 +623,9 @@ async function station(){
   }
   $('usb').onclick=$('preview').onclick=cameraPanel
   $('importVideo').onclick=()=>importPanel(target,{...store.cfg,group:currentGroup,mode},importMovie)
-  document.addEventListener('dragover',e=>{if(!modal.active)e.preventDefault()})
+  document.addEventListener('dragover',e=>{if(!modal.blocking)e.preventDefault()})
   document.addEventListener('drop',e=>{
-    if(modal.active)return
+    if(modal.blocking)return
     e.preventDefault()
     const file=e.dataTransfer.files[0]
     if(file&&timer.phase==='idle'&&!switching)importPanel(target,{...store.cfg,group:currentGroup,mode},importMovie,file)
@@ -587,6 +665,7 @@ async function station(){
     lockGroups()
   }
   function bindPractice(){
+    reviewDock.selected=null;detail.request=null
     lastId=null;timer.last=0;size=100
     $('history').scrollTop=0
     $('filter').value='all'
@@ -659,6 +738,7 @@ async function station(){
         const {ids}=await store.removeGroup(preview)
         for(const id of ids){
           if(inFlight.has(id))processor.cancel(id)
+          processor.cancel('review:'+id)
           if(detail.measuring.has(id))processor.cancel('pose:'+id)
         }
         channel?.postMessage('@groups')

@@ -20,8 +20,8 @@ export class Camera {
     this.video=$('live')
     this.crop=null;this.serial=0
     this.stopVideo=()=>{}
-    this.spec='1920x1080x30';this.lastPreview=0
-    this.hz=30;this.measured=0
+    this.spec='1280x720x29';this.lastPreview=0
+    this.hz=29;this.measured=0
     this.points=null
     this.feedback=()=>{}
     this.refreshView=()=>{}
@@ -50,7 +50,7 @@ export class Camera {
     this.stream=stream;this.kind=type
     this.source=source||cameraType(track.label||deviceLabel)
     this.video.srcObject=stream
-    this.hz=track.getSettings().frameRate||30
+    this.hz=track.getSettings().frameRate||Number(this.spec.split('x')[2])
     track.onended=()=>{if(this.stream===stream)this.disconnect('相机已断开')}
     let deadline
     try{
@@ -89,8 +89,8 @@ export class Camera {
         const t=Number.isFinite(meta.presentationTime)?meta.presentationTime:now()
         const stamp=rec?Math.max(0,(t-rec.start)/1000):0
         rec?.recorder?.push(video,stamp)
-        if(rec?.live){
-          this.vision.feed(video,stamp)
+        if(rec?.live&&!rec.live.error){
+          this.vision.feed(rec.live,video,stamp)
         }else if(this.visual&&(this.test?.measuring||
           (!this.test?.calibrating&&(this.checking||(!this.recording&&this.full&&this.config().showPoints))&&time-this.lastPreview>platform.previewMs))){
           this.lastPreview=time
@@ -136,15 +136,12 @@ export class Camera {
     catch(e){fail(e)}
     return data
   }
-  // 起表时已确认打乱错误，释放这把的流式感知，录像照常保留到停表。
-  skipAnalysis(){
-    if(!this.recording?.live)return
-    this.recording.live=false
-    this.vision.cancelLive()
-  }
   stop(discard=false){
-    if(discard)this.skipAnalysis()
     const r=this.recording
+    if(r?.live){
+      if(discard)this.vision.cancelLive(r.live)
+      else this.vision.detach(r.live)
+    }
     this.recording=null
     if(!r)return null
     r.file=r.recorder?r.recorder.finish(discard).catch(e=>{

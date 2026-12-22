@@ -6,7 +6,7 @@ export function checkText(q,live=false){
   const guide=live&&face[q.show]?' · 可展示'+face[q.show]+'色中心的一面':'';
   if(q.status==='correct')return '打乱正确 · 已核对 '+q.seen+' 格，局面唯一';
   if(q.status==='match')return '部分吻合 · 已核对 '+q.matched+' 格'+guide;
-  if(q.status==='wrong')return '打乱错误 · '+count+' 格与目标不符'+(live?'，请核对打乱':'');
+  if(q.status==='wrong')return '打乱可能不符 · '+count+' 格与目标不符'+(live?'，请核对打乱':'');
   if(q.status==='tracking'){
     if(q.step==null)return '跟踪打乱中 · 请让相邻两面的中心入镜';
     if(q.step===q.total)return '已到目标步骤 · 按空格进入观察核验';

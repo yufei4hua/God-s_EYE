@@ -1,8 +1,9 @@
+import {reviewDock} from './review-dock.js'
 import {$, el, icon, icons} from '../station/art.js'
 export {$,el,icon,icons}
 export const toast=message=>{
   clearTimeout(toast.timer)
-  const owner=$('dialog')?.open?$('dialog'):document.body
+  const owner=$('dialog')?.matches(':modal')?$('dialog'):document.body
   if($('toast').parentNode!==owner)owner.append($('toast'))
   $('toast').textContent=message
   $('toast').hidden=false
@@ -55,6 +56,7 @@ export function saveFile(blob,name){
 }
 export const modal={
   get active(){return $('dialog').open},
+  get blocking(){return !!document.querySelector('dialog:modal')||!!document.fullscreenElement},
   revision:0,
   cleanup:null,
   show(title,kind='',cleanup=null){
@@ -62,10 +64,15 @@ export const modal={
     this.cleanup?.()
     this.cleanup=cleanup
     const d=$('dialog')
+    const dock=kind.includes('dockable')&&reviewDock.available
+    if(d.open&&dock!==reviewDock.open)d.close()
+    reviewDock.setOpen(dock)
     d.className=kind;$('title').textContent=title
     $('content').replaceChildren()
     d.scrollTop=0
-    if(!d.open)d.showModal()
+    // 侧栏用非模态显示，避免自动聚焦按钮截走下一把的空格。
+    if(dock)d.open=true
+    else if(!d.open)d.showModal()
     return $('content')
   },
   close(){
@@ -73,6 +80,7 @@ export const modal={
     const d=$('dialog')
     this.cleanup?.()
     this.cleanup=null
+    reviewDock.setOpen(false)
     d.close();$('content').replaceChildren()
     document.activeElement?.blur()
   },

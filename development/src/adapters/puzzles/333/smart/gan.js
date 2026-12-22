@@ -69,7 +69,6 @@ export class Gan {
   status(){
     const s=this.state;
     if(!this.conn)return '请连接 GAN 智能魔方';
-    if(this.inspection.length)return 'DNF · 起表前检测到转层';
     if(!s.synced)return '设备未同步，请重新读取状态';
     if(this.running)return s.facelets===SOLVED?'已复原，请按空格停表':'正在记录设备手序';
     if(s.canStart)return '打乱正确，可以进入观察';
@@ -106,6 +105,6 @@ export class Gan {
     this.events=[];
     const inspection=this.inspection.filter(e=>e.at<this.t0).map(e=>({move:e.move,ms:e.at-this.t0}));
     this.cancelObservation();
-    return {moves,issues:[...issues],...(inspection.length?{inspection}:{})};
+    return {moves:inspection.concat(moves),issues:[...issues]};
   }
 }

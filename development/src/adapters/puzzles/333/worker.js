@@ -1,3 +1,4 @@
+import {parallelCPU} from './vision/parallel.js'
 import {calibrateYellowWhite} from './vision/yellow-white.js'
 import {encodePoints,passLog} from './vision/diagnostics.js'
 import {stopVerdict} from './vision/stop-rule.js'
@@ -14,7 +15,7 @@ import { Tracker } from './vision/track.js'
 
 import {checkStop} from './vision/stop.js'
 const engine=new Engine()
-let network, current, previewTracker, previewKey
+let network, current, previewTracker, previewKey, peer, liveScript, yieldMs=0
 const tick=()=>performance.now()
 const emit=(type,body={})=>postMessage({type,...body})
 
@@ -54,8 +55,19 @@ class Clip {
   async drain(count){
     const start=tick(),batch=this.tracker.take(count)
     const t=tick();this.tracking+=t-start
-    const result=await infer(batch,this.opts.model)
+    let result
+    if(this.live&&count===2&&peer?.ready&&peer.model===this.opts.model){
+      const other=peer.predict(batch[1].rgba)
+      result=await infer([batch[0]],this.opts.model)
+      const pred=await other
+      if(pred){
+        result.push(engine.unpack(pred,batch[1].rgba))
+        this.parallelFrames=(this.parallelFrames||0)+2
+      }else result.push(...await infer([batch[1]],this.opts.model))
+    }else result=await infer(batch,this.opts.model)
     this.inference+=tick()-t
+    // 离线复查在批次之间让出计算资源，收到停止采集消息后恢复全速。
+    if(!this.live&&yieldMs)await new Promise(resolve=>setTimeout(resolve,yieldMs))
     this.rois.push(...batch.map(r=>r.roi))
     this.times.push(...batch.map(r=>r.stamp));this.rows.push(...result)
     const age=tick()-this.started
@@ -87,6 +99,8 @@ class Clip {
       frames:n,hz,videoSeconds:this.duration||this.times.at(-1),inference:this.inference,tracking:this.tracking,
       source:this.live?'live':'file',processing:tick()-this.started,
       points:this.rows.reduce((s,r)=>s+r.matrix.length/22,0)/n}
+    if(this.parallelFrames)info.parallelFrames=this.parallelFrames
+    if(this.live&&liveScript)info.parallelIssue=peer?.reason
     const files=network.assets.entries
     info.modelHash=files[this.opts.model+'.onnx']?.sha256
     info.engineHash=files['engine.wasm']?.sha256
@@ -246,10 +260,17 @@ async function video(file,opts,initial,deep,mark,poseOnly=false,pointsOnly=false
 
 async function command(msg){
   switch (msg.type) {
+    case 'initNetwork':
+      network=new Network(new Assets(msg.assets))
+      await network.start('wasm',msg.model)
+      return true
+    case 'predict':return network.run(msg.model,[msg.rgba])
     case 'init':{
       const a=new Assets(msg.assets)
       network=new Network(a)
       await Promise.all([engine.start(a),network.start(msg.preference,msg.model)])
+      liveScript=network.describe().provider==='wasm'&&msg.liveScript
+      if(liveScript)peer=parallelCPU(liveScript,msg.assets,msg.model)
       return network.describe()
     }
     case 'preview':{
@@ -266,6 +287,10 @@ async function command(msg){
         session:msg.opts.session}
     }
     case 'begin':
+      if(liveScript&&peer&&peer.model!==msg.opts.model){
+        peer.stop()
+        peer=parallelCPU(liveScript,network.assets.entries,msg.opts.model)
+      }
       previewTracker=null
       await network.open(msg.opts.model)
       current=new Clip(msg.opts,msg.hz,true)
@@ -294,6 +319,10 @@ async function command(msg){
 }
 let queue=Promise.resolve()
 onmessage=({data})=>{
+  if(data.type==='priority'){
+    yieldMs=data.ms
+    return
+  }
   queue=queue.then(async()=>{
     try{emit('done',{id:data.id,value:await command(data)})}
     catch(e){

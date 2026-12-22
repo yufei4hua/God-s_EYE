@@ -41,11 +41,11 @@ await run('GodsEye-Wired-Blind.html',async(page,browser)=>{
  }
  const timing=async(blind=false)=>{
    const count=(await ord()).length
-   await page.keyboard.press('Space')
+   await page.keyboard.press('Space',{delay:240})
    if(!blind){
      assert.equal(await page.$eval('body',e=>e.dataset.phase),'inspection')
      assert(await page.$eval('#practiceGroup',e=>e.disabled))
-     await page.keyboard.press('Space')
+     await page.keyboard.press('Space',{delay:240})
    }
    assert.equal(await page.$eval('body',e=>e.dataset.phase),'running')
    assert(await page.$eval('#newGroup',e=>e.disabled))

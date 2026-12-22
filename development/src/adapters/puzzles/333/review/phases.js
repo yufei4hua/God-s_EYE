@@ -1,3 +1,4 @@
+import {frameInterval,timePhases} from './phase-timing.js'
 import {stopVerdict} from '../vision/stop-rule.js'
 import physics from '../../../../vendor/min2phase.js'
 
@@ -66,7 +67,7 @@ function milestones(states,moves,bottom,layout){
 }
 
 // 分段只使用已经通过 54 格复原校验的手序。与原训练台共用槽位表和 ZB 手序指纹。
-export async function analyze(initial,events,duration,bottom=null,tables=globalThis.GE_PHASES){
+export async function analyze(initial,events,duration,bottom=null,tables=globalThis.GE_PHASES,hz){
   const states=[initial], moves=events.map(e=>e.move)
   if(!events.length||!(duration>=0))throw Error('没有有效手序或计时')
   for(const move of moves)states.push(physics.applyMove(states.at(-1),move))
@@ -75,16 +76,11 @@ export async function analyze(initial,events,duration,bottom=null,tables=globalT
   const c=choices.find(o=>o.bottom===bottom)||choices[0]
   const {x,f,oll,auf,top,included,slots}=c
   const chapters=[]
-  const timed=events.every((e,i)=>Number.isFinite(e.ms)&&e.ms>=(events[i-1]?.ms??0))
-  const total=timed?Math.max(duration,events.at(-1).ms):null
-  const time=i=>i?events[i-1].ms:0
   function add(name,start,end,note='',extra={}){
     const steps=end-start
     if(steps<0)throw Error('阶段先后顺序有误')
-    let ms=(timed&&steps)?time(end)-time(start):null
-    if(timed&&name==='收尾')ms=total-time(end)
-    chapters.push({name,start,end,steps,note:!steps&&!note?'Skip':note,ms,
-      tps:ms&&steps?1000*steps/ms:null,moves:moves.slice(start,end).join(' '),
+    chapters.push({name,start,end,steps,note:!steps&&!note?'Skip':note,
+      moves:moves.slice(start,end).join(' '),
       approximate:events.slice(start,end).some(e=>e.inferred),...extra})
   }
   add(['Cross','XC','XXC','XXXC'][included.length]||'Cross',0,x,
@@ -106,9 +102,9 @@ export async function analyze(initial,events,duration,bottom=null,tables=globalT
   add('AUF',auf,moves.length,auf===moves.length?'无需调整':'')
   add('收尾',moves.length,moves.length,'末步至停表')
   if(chapters.reduce((sum,q)=>sum+q.steps,0)!==moves.length)throw Error('分段步数不一致')
-  return {chapters,bottom:c.bottom,htm:moves.length,timed,duration_ms:total,manual:!!bottom,
+  return timePhases({chapters,bottom:c.bottom,htm:moves.length,manual:!!bottom,
     ambiguous:!bottom&&(choices[1].score-choices[0].score<2||x>Math.max(16,moves.length*.56)),
-    tps:total?1000*moves.length/total:null,templates:tables.cases.version}
+    templates:tables.cases.version},events,duration,hz)
 }
 
 export function inspection(times,support,start){
@@ -145,26 +141,27 @@ export async function finish(row,answer){
   const output={info,ok,reason,attempts,method,mirror,fallback,liveInfo}
   const recorded={videoSeconds:info.videoSeconds,analysis:ok?'ready':'failed',
     result:output,tps:null,prestart:null,dnf:false}
-  const events=(answer.events||[]).map(e=>({...e}))
+  const interval=frameInterval(info.hz)
+  const events=(answer.events||[]).map(e=>{
+    const delta=(e.sec-answer.times?.[e.frame-1])*1000
+    return {...e,frameMs:delta>0&&delta<=1.5*interval?delta:interval}
+  })
   let start=row.sync?.start
   let duration=row.duration_ms
   if(row.estimated){
-    start=events[0]?.sec||0
-    duration=events.length?Math.max(1,(events.at(-1).sec-start)*1000):info.videoSeconds*1000
+    // 无计时标记时也包含首步的采样区间，避免单步录像被估成 1 毫秒。
+    start=events.length?events[0].sec-events[0].frameMs/1000:0
+    duration=events.length?(events.at(-1).sec-start)*1000:info.videoSeconds*1000
     recorded.duration_ms=duration
     recorded.sync={start,estimated:true}
   }else{
     recorded.check=row.verification?.status||inspection(answer.times,answer.support,start)
-    if(!ok&&!row.manualFlag&&recorded.check==='wrong')recorded.wrong=true
-  }
-  if(!row.estimated){
     const gate=recorded.stopCheck=stopVerdict(answer.stopCheck,row.manualStop)
     if(gate.status==='unsolved'){
       recorded.dnf=true
       recorded.analysis='skipped'
       output.ok=false
       output.reason='连续多帧有明显混色。若确认拍表时已复原，可手动核验通过。'
-      if(!row.wrong)recorded.wrong=false
       return recorded
     }
   }
@@ -172,7 +169,7 @@ export async function finish(row,answer){
   for(let i=0;i<events.length;i++){
     const e=events[i]
     e.ms=(e.sec-start)*1000
-    e.shared=e.frame===events[i-1]?.frame||e.frame===events[i+1]?.frame
+    e.shared=Number.isInteger(e.frame)&&(e.frame===events[i-1]?.frame||e.frame===events[i+1]?.frame)
   }
   const check=tailCaution(answer.times?.length,answer.times?.at(-1),events.at(-1))
   if(check)output.tailCaution=check
@@ -181,12 +178,5 @@ export async function finish(row,answer){
   output.final=solved
   output.phases=await analyze(row.initial,events,duration)
   recorded.tps=output.phases.tps
-  if(!row.estimated){
-    const count=events.filter(e=>e.ms<0).length
-    if(count){recorded.prestart={count};recorded.dnf=true}
-    const late=events.filter(e=>e.ms>duration)
-    if(late.length&&events.at(-1).ms>duration+160)
-      output.late_turns={count:late.length,ms:events.at(-1).ms-duration}
-  }
   return recorded
 }

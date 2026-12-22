@@ -39,7 +39,8 @@ export function badge(r) {
 
 export class Timer {
   constructor(callbacks){this.fx=callbacks;this.phase='idle';this.armed=false;}
-  down(t) {
+  ready(t){return this.armed&&t>=this.readyAt}
+  down(t,holdMs=0) {
     if(this.armed)return;
     if(this.phase==='running'){
       this.phase='idle';
@@ -49,11 +50,13 @@ export class Timer {
       this.fx.stop(payload,t);
       return;
     }
+    this.readyAt=t+holdMs;
     this.armed=true;
   }
   up(t) {
     if(!this.armed)return;
     this.armed=false;
+    if(t<this.readyAt)return;
     if(this.phase==='idle') {
       const snapshot=this.fx.observe(t);
       if(!snapshot)return;

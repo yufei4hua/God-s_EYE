@@ -38,8 +38,6 @@ export function finishBlind(row,answer){
     output.reason=(trust.issue?trust.issue+'。':'')+(report.events.length?'只回放到最后一组归位，后续动作不计。':'未找到可确认归位的完整块组。')
     update.analysis=report.events.length?'partial':'failed'
   }else{
-    const count=seq.filter(e=>e.ms<0).length
-    if(count){update.dnf=true;update.prestart={count}}
     update.analysis='ready'
     update.tps=duration>0?seq.length*1000/duration:null
   }

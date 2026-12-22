@@ -58,7 +58,7 @@ await run('GodsEye-Wired-Blind.html',async page=>{
   await page.$eval('#content textarea',(t,s)=>{t.value=s},meta.scramble)
   await button('应用打乱')
   await pause(240)
-  await page.keyboard.press('Space')
+  await page.keyboard.press('Space',{delay:240})
   assert.equal(await page.$eval('body',e=>e.dataset.phase),'running')
   await page.evaluate(()=>source.play())
   await page.waitForFunction(t=>source.currentTime>=t,{timeout:16000,polling:12},meta.at)

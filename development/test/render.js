@@ -1,4 +1,4 @@
-import {BufferTarget,Output,Mp4OutputFormat,VideoSample,VideoSampleSource} from 'mediabunny'
+import {Input,BlobSource,ALL_FORMATS,VideoSampleSink,BufferTarget,Output,Mp4OutputFormat,VideoSample,VideoSampleSource} from 'mediabunny'
 import * as c from '../src/adapters/puzzles/333/blind/bld-cube.js'
 import {drawCube} from '../src/adapters/puzzles/333/blind/bld-scene.js'
 import {examples} from '../src/adapters/puzzles/333/blind/bld-examples.js'
@@ -52,4 +52,32 @@ window.testCase=async function(auto=true,imported=false){
  return {ok:out.result.ok,gate:answer.stopCheck,method:answer.method,source:answer.info.locator,ms:Math.round(answer.info.wall),net:answer.info.points,
    note:out.result.reason,score:answer.track?.quality,actual:out.result.events?.map(e=>e.display).join(' '),candidate:c.walk(initial,answer.events||[],cfg).steps.map(e=>e.display).join(' '),
    chapters:b?.chapters.map(ch=>[ch.kind,ch.end]),cut:b?.cut}
+}
+
+// 用同一段合成录像测实际直播批次的吞吐量。逐帧等待，不受摄像头限速，不丢帧。
+window.benchmark=async preference=>{
+ const worker=new LocalWorker()
+ const {file,initial}=window.movie
+ const input=new Input({source:new BlobSource(file),formats:ALL_FORMATS})
+ try{
+  const meta=await worker.init(preference,'A',true)
+  if(meta.provider!==preference)return {skipped:meta.reason||meta.provider}
+  const track=await input.getPrimaryVideoTrack()
+  const sink=new VideoSampleSink(track)
+  const runs=[]
+  for(let pass=0;pass<3;pass++){
+   await worker.ask('begin',{opts:{model:'A',locator:'auto'},hz:29})
+   for await(const sample of sink.samples()){
+    const image=sample.toVideoFrame()
+    try{await worker.ask('frame',{image,stamp:sample.timestamp},[image])}
+    finally{sample.close();image.close()}
+   }
+   const {info,events,ok,reason}=await worker.ask('end',{initial})
+   if(!ok)throw Error(reason)
+   const {frames,inference,tracking,search,wall}=info
+   runs.push({frames,issue:info.parallelIssue,parallel:info.parallelFrames,steps:events.length,fps:Math.round(1000*frames/inference),
+    inference:Math.round(inference),tracking:Math.round(tracking),search:Math.round(search),wall:Math.round(wall)})
+  }
+  return {provider:meta.provider,adapter:meta.adapter,runs}
+ }finally{input.dispose();worker.close()}
 }

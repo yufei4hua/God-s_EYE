@@ -20,10 +20,11 @@ export class LocalWorker {
     this.pending=new Map()
     this.serial=0
   }
-  async init(preference,model) {
+  async init(preference,model,liveWorker=false) {
     if(this.ready)return this.ready
     const contents=bundle()
-    this.url=URL.createObjectURL(new Blob([contents.worker],{type:'text/javascript'}))
+    const script=new Blob([contents.worker],{type:'text/javascript'})
+    this.url=URL.createObjectURL(script)
     this.worker=new Worker(this.url)
     this.worker.onmessage=({data})=>{
       if(data.type==='progress'||data.type==='points'){this.notify(data);return}
@@ -36,7 +37,7 @@ export class LocalWorker {
     }
     this.worker.onerror=e=>this.close(e.message||'浏览器计算线程异常')
     this.worker.onmessageerror=()=>this.close('图片传输失败')
-    this.ready=this.ask('init',{assets:contents.files,preference,model})
+    this.ready=this.ask('init',{assets:contents.files,preference,model,liveScript:liveWorker?script:null})
     return this.ready
   }
   ask(type,fields={},transfer=[]){
@@ -62,165 +63,233 @@ export class LocalWorker {
   }
 }
 
-// 预览、流式感知和离线复查可以各自收尾。上一把占用唯一计算线程时，新一把先保留原片。
+const cancelled=()=>new DOMException('已取消本次解算','AbortError')
+const trace=answer=>answer&&({ok:answer.ok,reason:answer.reason,info:answer.info,
+  attempts:answer.attempts,method:answer.method,stopCheck:answer.stopCheck})
+
+// 每个 Worker 的模型、跟踪器和 Wasm 内存独立。正常只用一条实时线程，
+// 连续起表时允许上一把在原线程收尾。离线任务始终在另一条线程串行处理。
 export class Processor {
   constructor({status,points,progress,preference}){
     this.status=status;this.points=points;this.progress=progress;this.preference=preference
     this.jobs=[]
-    this.busy=false;this.previewing=false
-    this.worker=new LocalWorker(msg=>{
-      if(msg.type==='points')this.points(msg)
-      else if(this.job)this.progress(this.job.id,msg)
+    this.lanes=[]
+    this.addLane()
+    this.offline=new LocalWorker(msg=>{
+      if(this.job&&!this.job.review)this.progress(this.job.id,msg)
     })
   }
-  async load(name='A'){
+  addLane(){
+    const lane={}
+    lane.worker=new LocalWorker(msg=>{
+      const run=lane.run
+      if(!run)return
+      if(run.id&&msg.type==='progress')this.progress(run.id,msg)
+      else if(msg.type==='points'&&run===this.live)this.points(msg)
+    })
+    this.lanes.push(lane)
+    return lane
+  }
+  get busy(){return !!this.job||this.lanes.some(l=>l.run)}
+  get offlineBusy(){return !!this.job}
+  async load(name='A',lane=this.lanes[0]){
     if(!hasClassic())return null
-    const generation=this.generation
-    if(!this.worker.ready)this.status({loading:true})
+    const worker=lane.worker
+    if(!worker.ready&&lane===this.lanes[0])this.status({loading:true})
+    const init=worker.init(this.preference(),name,true)
+    const ready=worker.ready
     try{
-      const meta=await this.worker.init(this.preference(),name)
-      if(generation===this.generation)this.status(meta)
+      const meta=await init
+      if(worker.ready===ready&&lane===this.lanes[0])this.status(meta)
       return meta
     }catch(e){
-      if(generation===this.generation){
-        this.worker.close()
-        this.status({error:e.message})
+      if(worker.ready===ready){
+        worker.close()
+        if(lane===this.lanes[0])this.status({error:e.message})
       }
       throw e
     }
   }
   reset(){
-    this.job?.abort?.()
-    this.generation=(this.generation||0)+1
-    this.worker.close()
+    for(const job of this.jobs.splice(0))job.reject(cancelled())
+    if(this.job)this.cancel(this.job.id)
+    this.offline.close()
+    clearTimeout(this.offlineIdle)
+    for(const lane of this.lanes){
+      clearTimeout(lane.idle)
+      if(lane.run)lane.run.cancelled=true
+      lane.run=null
+      lane.worker.close()
+    }
     this.live=null
     this.status({})
   }
   async preview(video,opts,stamp){
-    if(this.busy||this.live||this.previewing||!this.worker.ready)return
+    const lane=this.lanes[0]
+    if(lane.run||this.live||this.previewing||!lane.worker.ready)return
     this.previewing=true
     try{
-      const msg=await this.worker.frame('preview',video,opts,stamp)
-      if(!this.busy&&!this.live)this.points(msg)
+      const msg=await lane.worker.frame('preview',video,opts,stamp)
+      if(!lane.run&&!this.live)this.points(msg)
     }finally{this.previewing=false}
   }
-  begin(opts,hz) {
-    if(this.busy||this.live||!this.worker.ready)return false
-    const run=this.live={unread:0,drops:0,opts,count:0,hz}
-    run.ready=this.worker.ask('begin',{opts,hz}).catch(e=>{run.error=e})
-    return true
+  prioritize(){
+    if(!this.offline.worker)return
+    // 实时队列紧张时进一步降低后台推理频率，恢复后再提速。
+    const ms=!this.lanes.some(l=>l.run)?0:this.live?.pressure||this.job?.review?180:60
+    this.offline.worker.postMessage({type:'priority',ms})
   }
-  feed(video,stamp){
-    const run=this.live
-    if(!run||run.error)return
-    if(run.unread>=platform.inferenceQueue){run.drops++;return}
+  begin(opts,hz){
+    const lane=this.lanes.find(l=>!l.run)||(this.lanes.length<2&&this.addLane())
+    if(!lane)return {error:Error('两条实时线程均在收尾')}
+    clearTimeout(lane.idle)
+    const run=this.live=lane.run={lane,unread:0,peak:0,drops:0,count:0,starting:true,
+      limit:Math.min(platform.inferenceQueue,Math.max(6,Math.ceil(hz*.26)))}
+    this.prioritize()
+    // Worker 按消息顺序执行 init → begin → frame。预热期间也能有界地接收首批帧。
+    run.ready=Promise.all([this.load(opts.model,lane),lane.worker.ask('begin',{opts,hz})])
+      .catch(e=>{run.error=e}).finally(()=>{run.starting=false})
+    return run
+  }
+  feed(run,video,stamp){
+    if(run!==this.live||run.error)return
+    if(run.unread>=(run.starting?platform.inferenceQueue:run.limit)){run.drops++;return}
+    if(run.unread>=run.limit/2&&!run.pressure){
+      run.pressure=true
+      this.prioritize()
+    }else if(run.unread<=1&&run.pressure){
+      run.pressure=false
+      this.prioritize()
+    }
     run.unread++;run.count++
+    run.peak=Math.max(run.peak,run.unread)
     try{
-      this.worker.frame('frame',video,undefined,stamp).catch(e=>{run.error=e}).finally(()=>run.unread--)
-    }catch(e){run.error=e}
+      run.lane.worker.frame('frame',video,undefined,stamp)
+        .catch(e=>{run.error??=e}).finally(()=>run.unread--)
+    }catch(e){run.error=e;run.unread--}
   }
-  cancelLive(){
-    if(this.live)this.worker.ask('cancel').catch(()=>{})
-    this.live=null
-    this.drain()
+  detach(run){
+    if(this.live===run)this.live=null
+  }
+  release(run){
+    this.detach(run)
+    if(run.lane?.run===run){
+      const lane=run.lane
+      lane.run=null
+      // 保留主线程预热状态。连续训练结束后释放备用线程的模型和录像缓冲。
+      if(lane!==this.lanes[0]&&lane.worker.worker)lane.idle=setTimeout(()=>lane.worker.close(),60000)
+    }
+    this.prioritize()
+  }
+  cancelLive(run=this.live){
+    if(!run?.lane||run.lane.run!==run)return
+    run.cancelled=true
+    if(run.id)run.lane.worker.close()
+    else run.lane.worker.ask('cancel').catch(()=>{})
+    this.release(run)
+  }
+  async finishLive(run,id,initial,mark){
+    run.id=id
+    this.detach(run)
+    try{
+      await run.ready
+      if(run.error){
+        run.lane?.worker.ask('cancel').catch(()=>{})
+        throw run.error
+      }
+      if(run.cancelled)throw cancelled()
+      const backlog=run.unread
+      const result=await run.lane.worker.ask('end',{initial,mark})
+      if(run.error)throw run.error
+      Object.assign(result.info,{drops:run.drops,peak:run.peak,backlog})
+      return result
+    }finally{this.release(run)}
+  }
+  async submit({id,initial,opts,file,live,deep=true,mark,poseOnly=false,review=false}){
+    if(!hasClassic()||typeof initial!=='string'||!/^[URFDLB]{54}$/.test(initial))
+      throw Error('需要三阶模型与有效初态')
+    let result,fall
+    if(live){
+      try{
+        result=await this.finishLive(live,id,initial,mark)
+        if(result.ok||result.stopCheck?.status==='unsolved'){
+          // 已验证的手序先返回。高跳帧录像只在后台复核，不阻塞显示。
+          result.reviewNeeded=result.ok&&live.drops>live.count*.09&&!!file
+          return result
+        }
+        fall='流式识别未复原'
+      }catch(e){
+        if(live.cancelled)throw cancelled()
+        fall='实时识别未完成 · '+e.message
+      }
+      this.progress(id,{label:fall+'，转录像解算'})
+    }
+    try{
+      const offline=await this.enqueue({id,initial,opts,file,deep,mark,poseOnly,review})
+      if(!fall)return offline
+      const useFile=offline.stopCheck?.status==='unsolved'||offline.ok||!mark?.blind||!result?.events?.length||offline.events?.length
+      const chosen=useFile?offline:result
+      chosen.fallback=fall;chosen.liveInfo=result?.info
+      chosen.alternative=trace(useFile?result:offline)
+      return chosen
+    }catch(e){
+      if(e.name==='AbortError'||!fall)throw e
+      if(!result)throw Error(fall+'，录像复查失败 · '+e.message)
+      result.fallback=fall
+      result.alternative={ok:false,reason:e.message}
+      result.reason=fall+'，录像复查失败 · '+e.message
+      return result
+    }
   }
   submitProject(record,file){
-    return new Promise((resolve,reject)=>{
-      this.jobs.push({id:record.record_id,record,file,resolve,reject})
-      this.drain()
-    })
+    return this.enqueue({id:record.record_id,record,file})
   }
-  submit({id,initial,opts,file,live,deep=true,mark,poseOnly=false}){
-    if(!hasClassic()||typeof initial!=='string'||!/^[URFDLB]{54}$/.test(initial))
-      return Promise.reject(Error('需要三阶模型与有效初态'))
-    const run=live?this.live:null
-    if(run)this.live=null
+  enqueue(task){
     return new Promise((resolve,reject)=>{
-      const job={id,initial,opts,file,run,deep,mark,resolve,reject,poseOnly}
-      if(run)this.jobs.unshift(job)
-      else this.jobs.push(job)
+      const job={...task,resolve,reject}
+      const i=this.jobs.findIndex(j=>j.review)
+      if(i<0||job.review)this.jobs.push(job)
+      else this.jobs.splice(i,0,job)
       this.drain()
     })
   }
   cancel(id){
+    for(const {run} of this.lanes)if(run?.id===id)this.cancelLive(run)
     if(this.job?.id===id){
       this.job.cancelled=true
+      this.job.reject(cancelled())
       if(this.job.record)this.job.abort?.()
-      else this.reset()
-    }else{
-      this.jobs=this.jobs.filter(q=>{
-        if(q.id!==id)return true
-        q.reject(Error('已取消本次解算'))
-        return false
-      })
+      else this.offline.close()
     }
+    this.jobs=this.jobs.filter(q=>{
+      if(q.id!==id)return true
+      q.reject(cancelled())
+      return false
+    })
   }
   async drain(){
-    if(this.busy||this.live||!this.jobs.length)return
-    this.busy=true
+    if(this.job||!this.jobs.length)return
+    clearTimeout(this.offlineIdle)
     const job=this.job=this.jobs.shift()
-    const {run,file,opts,initial,deep,mark}=job
+    const {file,opts,initial,deep,mark}=job
     try{
       if(job.record){
-        const output=await runDecoder({job,contents:bundle(),preference:this.preference(),progress:this.progress})
-        if(job.cancelled)throw Error('已取消本次解算')
-        job.resolve(output)
+        job.resolve(await runDecoder({job,contents:bundle(),preference:this.preference(),progress:this.progress}))
         return
       }
-      await this.load(opts.model)
-      if(job.cancelled)throw Error('已取消本次解算')
-      if(job.poseOnly){
-        const blob=await file
-        if(!blob?.size)throw Error('这把缺少原片')
-        const result=await this.worker.ask('measure',{file:blob.slice(0,blob.size,blob.type),initial,opts})
-        if(!job.cancelled)job.resolve(result)
-        return
-      }
-      let result,fall
-      if(run){
-        try{
-          await run.ready
-          if(run.error)throw run.error
-          result=await this.worker.ask('end',{initial,mark})
-          result.info.drops=run.drops
-          if(result.stopCheck?.status!=='unsolved'){
-            if(!result.ok)fall='流式识别未复原'
-            else if(run.drops>run.count*.09&&file)fall='流式画面不连续'
-          }
-        }catch(e){fall=e.message}
-      }
-      if(!run||fall){
-        if(job.cancelled)throw Error('已取消本次解算')
-        const blob=await file
-        if(job.cancelled)throw Error('已取消本次解算')
-        if(blob?.size){
-          const liveInfo=result?.info
-          const trace=answer=>answer&&({ok:answer.ok,reason:answer.reason,info:answer.info,
-            attempts:answer.attempts,method:answer.method,stopCheck:answer.stopCheck})
-          const livePass=trace(result)
-          try{
-            const offline=await this.worker.ask('video',{file:blob.slice(0,blob.size,blob.type),opts,initial,deep,mark})
-            if(offline.stopCheck?.status==='unsolved'||offline.ok||(!result?.ok&&(!mark?.blind||!result?.events?.length||offline.events?.length)))result=offline
-            if(fall){
-              result.fallback=fall;result.liveInfo=liveInfo
-              result.alternative=result===offline?livePass:trace(offline)
-            }
-          }catch(e){
-            // 原片损坏时，保留流式识别已经得到的手序及统计。
-            if(!result)throw e
-            result.fallback=fall
-            result.alternative={ok:false,reason:e.message}
-            if(!result.ok)result.reason='流式识别未复原，离线复查失败 · '+e.message
-          }
-        }
-      }
-      if(job.cancelled)throw Error('已取消本次解算')
-      if(!result)throw Error(fall||'没有可用录像')
-      job.resolve(result)
+      const blob=await file
+      if(job.cancelled)throw cancelled()
+      if(!blob?.size)throw Error('这把缺少原片')
+      try{await this.offline.init(this.preference(),opts.model)}
+      catch(e){this.offline.close();throw e}
+      if(job.cancelled)throw cancelled()
+      this.prioritize()
+      job.resolve(await this.offline.ask(job.poseOnly?'measure':'video',
+        {file:blob.slice(0,blob.size,blob.type),opts,initial,deep,mark}))
     }catch(e){job.reject(e)}
     finally{
-      this.busy=false;this.job=null
-      if(job.cancelled&&!job.record&&!this.jobs.length)this.load(opts.model).catch(()=>{})
+      this.job=null
+      if(this.offline.worker)this.offlineIdle=setTimeout(()=>this.offline.close(),60000)
       this.drain()
     }
   }

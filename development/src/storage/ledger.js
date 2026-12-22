@@ -1,3 +1,4 @@
+import {withPhaseTiming} from '../adapters/puzzles/333/review/phase-timing.js'
 import {defaultGroups,editGroups,checkedGroups,mergeGroups,checkMembership,visibleRow,nextNumbers,removalPlan,applyRemoval} from './practice-groups.js'
 const catalogKey='practiceGroups'
 const numberKey=id=>'groupNext:'+id
@@ -86,10 +87,10 @@ export class Ledger {
   }
   async read(){
     const rows=await request(this.db.transaction('rows').objectStore('rows').getAll())
-    return rows.sort((a,b)=>b.stopped_at-a.stopped_at||b.num-a.num).map(visibleRow)
+    return rows.sort((a,b)=>b.stopped_at-a.stopped_at||b.num-a.num).map(row=>withPhaseTiming(visibleRow(row)))
   }
   async get(id){
-    return visibleRow(await request(this.db.transaction('rows').objectStore('rows').get(id)))
+    return withPhaseTiming(visibleRow(await request(this.db.transaction('rows').objectStore('rows').get(id))))
   }
   async media(id) {
     return request(this.db.transaction('media').objectStore('media').get(id))
@@ -164,6 +165,16 @@ export class Ledger {
       throw e
     }
     return row
+  }
+  // 异步复查可能晚于删除、手动标记或重新解算，只给原任务补充统计。
+  async addReview(id,jobStarted,review){
+    const tx=this.db.transaction('rows','readwrite')
+    const store=tx.objectStore('rows'),row=await request(store.get(id))
+    if(row?.jobStarted!==jobStarted||!row?.result?.reviewRequested||row.analysis!=='ready')return false
+    row.result.backgroundReview=review
+    store.put(row)
+    await commit(tx)
+    return true
   }
   // 同一事务中核对原解算，再只补姿态。不能把另一窗口的重算、判罚或分段覆盖回旧值。
   async addPose(original,viewTrace,side){
@@ -273,6 +284,12 @@ export class SessionLedger {
   async read(){return structuredClone([...this.rows.values()].reverse().map(visibleRow))}
   async get(id){return structuredClone(visibleRow(this.rows.get(id)))}
   async media(){return null}
+  async addReview(id,jobStarted,review){
+    const row=this.rows.get(id)
+    if(row?.jobStarted!==jobStarted||!row?.result?.reviewRequested||row.analysis!=='ready')return false
+    row.result.backgroundReview=review
+    return true
+  }
   async insert(row){
     if(this.rows.has(row.record_id))throw Error('成绩已存在')
     const groupId=checkMembership(row,this.groups)

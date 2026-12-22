@@ -56,3 +56,51 @@ body:not([data-puzzle="333"]) :is(.stage-analysis,.analysis-help p:nth-last-chil
 .batch-status{font-size:13px;color:var(--blue);overflow-wrap:anywhere}
 @media(max-width:380px){#batchTools{gap:9px}#batchSelect i{display:none}.batch-totals strong{font-size:15px}}
 
+
+/* 桌面复盘占用独立的右栏。顶栏继续跨整页，计时器和成绩列表可同时操作。 */
+#reviewToggle[aria-expanded=true]{color:var(--blue);background:var(--wash);border-color:#cddcff}
+@media(width < 1200px){#reviewToggle{display:none}}
+.review-open main{margin-right:var(--review-width);grid-template-columns:clamp(306px,18vw,350px) minmax(0,1fr)}
+.review-open .practice{padding-inline:clamp(18px,2vw,40px);container-type:inline-size}
+.review-open :is(.bottom,.scramble){gap:15px}
+.review-open .scramble{padding-block:clamp(18px,3vh,36px)}
+.review-open #formula{font-size:clamp(17px,4cqw,26px)}
+.review-open .diagram{width:clamp(86px,21cqw,140px)}
+.review-open .stats{gap:clamp(10px,3cqw,36px)}
+.review-open .stat{min-width:0}
+.review-open .stat b{font-size:clamp(17px,3.8cqw,26px)}
+.review-open #preview{width:clamp(80px,19cqw,145px);flex:none}
+.review-open #digits{height:min(22vh,32cqw)}
+.review-open #dialog{
+  position:fixed;inset:72px 0 0 auto;margin:0;width:var(--review-width);height:auto;max-height:none;max-width:none;
+  border-radius:0;border-left:1px solid var(--line);box-shadow:none;overflow:auto;container-type:inline-size
+}
+.review-open #dialog .dialog-head{padding:10px 18px 8px;border-bottom:1px solid var(--line)}
+.review-open #title{font-size:17px}
+.review-open #content{padding:12px 18px 26px}
+.review-open .review-scramble span{font-size:13px}
+.review-open .record-info{gap:6px 12px}
+.review-open .record-info strong{font-size:24px}
+.review-open .replay{grid-template-columns:minmax(0,1.22fr) minmax(350px,1fr);gap:18px}
+.review-open .player-bar{gap:5px}
+.review-open .player-bar .icon{width:27px;height:28px;padding:5px}
+.review-open .player-bar .counter{font-size:12px}
+.review-open .phase-table{font-size:13px}
+.review-open .phase-table :is(td,th){padding-inline:3px}
+.review-open .view-controls label{margin:0}
+.review-open .view-controls{gap:6px 10px;margin-bottom:10px;padding-bottom:9px}
+.review-open .view-controls :is(select,.mode button){font-size:12px;padding:5px 7px}
+.review-open #dialog[inert]{opacity:.48}
+#reviewGrip{position:fixed;inset:72px calc(var(--review-width) - 5px) 0 auto;width:11px;cursor:col-resize;touch-action:none;z-index:5;display:grid;place-items:center}
+#reviewGrip:before{content:"";width:5px;height:56px;background:#b8c5db;border-radius:4px}
+#reviewGrip:is(:hover,:active,:focus-visible):before{background:var(--blue)}
+@container (max-width:825px){
+  .review-open .replay,.review-open .project-replay{grid-template-columns:minmax(0,1fr)}
+  .review-open .watch:not(:fullscreen) .model-view{max-height:34vh}
+}
+@container (max-width:485px){
+  .review-open .algorithm .row{gap:6px 12px}
+  .review-open .bottom{gap:8px;flex-wrap:wrap}
+  .review-open .stats{gap:10px}
+  .review-open #trend{width:16%}
+}

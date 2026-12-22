@@ -40,7 +40,11 @@ adapter.json + index.js → tools/catalog.mjs → src/generated/
 
 ## 三阶还原路径
 
-`src/adapters/puzzles/333/worker.js` 串行处理初始化、预览、连续帧、结束、离线录像和姿态测量。`network.js` 承担 RGB 预处理和热图契约，`src/core/compute.js` 提供设备会话。`vision/track.js` 负责定位和裁剪。`vision/engine.js` 调用三阶 Wasm 进行格心提取、几何拟合和动作搜索。遮挡时可从同一原片重新定位，并尝试几何校正。`blind/bld-search.js` 与 `src/engine/blind.cpp` 增加中层动作。`review/` 和 `blind/` 分别处理原有分段、相对坐标、播放、导出和盲拧分组。
+`src/core/client.js` 将实时采集与离线录像分到独立 Worker。一个实时会话独占一条线程，直到结果返回。下一把提前开始时按需启用第二条实时线程。每把的帧、取消和结束消息都绑定原会话。两条实时线程都在收尾时，下一把保留录像并提示原因。导入、补姿态和原片复查在离线线程内排队，已有实时结果的复查优先级最低。实时识别积压时，离线线程延长批次间隔。
+
+`src/adapters/puzzles/333/worker.js` 在各线程内按顺序处理消息。CPU 设备有至少四个逻辑处理器时，`vision/parallel.js` 尝试用单独的 WASM 会话并行推理两帧，按原顺序解包。辅助线程只接收运行库、当前模型和裁剪后的画面。辅助线程不支持、报错或超时时，主识别线程继续使用原模型完成推理。WebGPU 保留原批次配置。
+
+`network.js` 承担 RGB 预处理和热图契约，`src/core/compute.js` 提供设备会话。`vision/track.js` 负责定位和裁剪。`vision/engine.js` 调用三阶 Wasm 进行格心提取、几何拟合和动作搜索。遮挡时可从同一原片重新定位，并尝试几何校正。`blind/bld-search.js` 与 `src/engine/blind.cpp` 增加中层动作。`review/` 和 `blind/` 分别处理原有分段、相对坐标、播放、导出和盲拧分组。
 
 用于显示的选手视角可能出现转体与宽转。验证编码视角时需显式切换，不能将显示公式逐字与原始动作比较。已有状态、相机机位、视频同步时间和帧索引的含义不变。
 

@@ -71,7 +71,7 @@ function videoPanel(row,config,relative){
   }
   let hasPose=false
   try{hasPose=!!path(current)}catch{}
-  const options=hasPose?Object.entries(positions).map(([key,v])=>[key,'选手视角 · '+v[0]+'机位'+
+  const options=hasPose?Object.entries(positions).map(([key,v])=>[key,'选手视角 · '+v.split(' ')[0]+'机位'+
     (key==='front'?'（近选手）':key==='back'?'（对面）':'')]):[]
   options.push(['absolute','白顶绿前'])
   const view=select(options,hasPose?current:'absolute',()=>refresh(true))
@@ -130,7 +130,7 @@ function videoPanel(row,config,relative){
   }
   async function save(){
     if(!plan||job||closed)return
-    const name='GodsEye-'+(row.demo?'demo':row.num)+'-'+(view.value==='absolute'?'白顶绿前':positions[view.value][0]+'机位')+'-'+(shadow?'阴影':'完整')+'.'+format
+    const name='GodsEye-'+(row.demo?'demo':row.num)+'-'+(view.value==='absolute'?'白顶绿前':positions[view.value].split(' ')[0]+'机位')+'-'+(shadow?'阴影':'完整')+'.'+format
     if(ready){saveFile(ready,name);return}
     const previewTime=slider.value
     job=new AbortController()

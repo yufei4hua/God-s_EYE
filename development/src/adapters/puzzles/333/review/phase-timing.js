@@ -1,0 +1,54 @@
+// 视觉事件只标出完成帧。用前一帧作为起点估计，丢帧时避免把整段空白算成转动。
+// 同帧动作共享一个采样区间，分配只用于统计，不改动回放的 ms、sec 和 frame。
+export function frameInterval(hz){
+  return 1000/(Number.isFinite(hz)&&hz>=5&&hz<=125?hz:25)
+}
+function windows(events,hz){
+  const spans=[]
+  for(let i=0;i<events.length;){
+    const end=events[i].ms
+    let j=i+1
+    while(j<events.length&&events[j].ms===end)j++
+    const width=events[i].frameMs??frameInterval(hz)
+    const begin=Math.max(end-width,events[i-1]?.ms??-Infinity)
+    const step=(end-begin)/(j-i)
+    for(let k=i;k<j;k++)spans.push({begin:begin+(k-i)*step,end:k===j-1?end:begin+(k-i+1)*step})
+    i=j
+  }
+  return spans
+}
+export function timePhases(phases,events,duration,hz){
+  const timed=events.length>0&&events.every((e,i)=>Number.isFinite(e.ms)&&(!i||e.ms>=events[i-1].ms))
+  const spans=timed?windows(events,hz):[]
+  const total=timed?Math.max(duration,events.at(-1).ms):null
+  let execution=0,pause=0
+  const chapters=phases.chapters.map(ch=>{
+    const {name,start,end,steps}=ch
+    const group=/^(Cross|X{1,3}C|F2L [1-4])$/.test(name)?'CF':/^(OLL|PLL|ZBLL)$/.test(name)?'OP':null
+    let ms=null,pauseMs=null
+    if(timed&&steps){
+      const first=spans[start].begin
+      ms=spans[end-1].end-first
+      // 空段不占时间。起表到首段的等待单列，之后的停滞归入即将开始的阶段。
+      pauseMs=Math.max(0,first-(spans[start-1]?.end??0))
+      execution+=ms
+      pause+=pauseMs
+    }else if(timed&&name==='收尾')ms=total-spans.at(-1).end
+    return {...ch,group,ms,pauseMs,tps:steps&&ms>0?1000*steps/ms:null}
+  })
+  const subtotals={CF:0,OP:0}
+  for(const ch of chapters)if(ch.group)subtotals[ch.group]+=(ch.ms??0)+(ch.pauseMs??0)
+  return {...phases,chapters,timed,duration_ms:total,subtotals:timed?subtotals:null,
+    spanMs:timed?total-Math.min(0,spans[0].begin):null,
+    executionMs:timed?execution:null,pauseMs:timed?pause:null,
+    executionTps:execution>0?1000*phases.htm/execution:null,
+    tps:total>0?1000*phases.htm/total:null}
+}
+
+// 旧库原本只保存各段结束时间差。读取时沿用原分段边界，不改写数据库或历史判定。
+export function withPhaseTiming(row){
+  const result=row?.result,phases=result?.phases
+  if(!phases?.chapters||'executionMs' in phases||!result.events?.length)return row
+  const updated=timePhases(phases,result.events,row.duration_ms,result.info?.hz)
+  return {...row,result:{...result,phases:updated}}
+}

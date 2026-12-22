@@ -73,7 +73,7 @@ export function player(box,side,row,media,warn,segment,resume,relative=null){
       total=originalDuration;
       progress.max=total;
       if(resume||cursor>0)seek(cursor,now);
-      else seek(0,origin);
+      else seek(lead,origin);
     };
     video.onerror=()=>{
       if(closed)return;
@@ -166,26 +166,45 @@ export function player(box,side,row,media,warn,segment,resume,relative=null){
     const choices=[['auto','自动 · '+faces[phases.bottom]+'底'],...Object.entries(faces).map(([f,c])=>[f,c+'底 · '+f])];
     title.append(option('分段底色',choices,phases.manual?phases.bottom:'auto',v=>segment(v==='auto'?null:v)));
     side.append(title);
-    const th=el('div','phase-row th');
-    for(const s of ['阶段','秒','步数','TPS'])th.append(el('span','',s));
-    side.append(th);
-    for(const ch of chapters){
-      const b=button(null,'phase-row chapter',()=>seek(ch.start));
-      const label=el('span','chapter-title',phaseLabel(ch));
-      if(ch.tag||ch.note)label.append(el('small',ch.tag?'tech':'',ch.tag||ch.note));
-      const sec=showTime(ch.ms);
-      b.append(label,el('span','',ch.approximate&&ch.ms!=null?'≈'+sec:sec),
-        el('span','',ch.steps||'—'),el('span','',number(ch.tps)));
-      b.title=ch.moves||ch.note;
-      b.onmouseenter=()=>markGroup(ch);
-      b.onmouseleave=()=>markGroup();
-      side.append(links.wrap(ch,b));chaptersUI.push(b);
+    const table=el('table','phase-table')
+    table.setAttribute('aria-label','CFOP 分段，时间单位为秒')
+    const head=table.createTHead().insertRow()
+    for(const text of ['阶段','停滞','执行','步数','TPS','小计'])head.append(el('th','',text))
+    const body=table.createTBody()
+    const seconds=ms=>Number.isFinite(ms)?(ms/1000).toFixed(3):'—'
+    for(const [i,ch] of chapters.entries()){
+      const tr=body.insertRow()
+      tr.className='phase-row'
+      const b=button(null,'chapter',()=>seek(ch.start))
+      b.append(el('span','chapter-title',phaseLabel(ch)))
+      if(ch.tag||ch.note)b.append(el('small',ch.tag?'tech':'',ch.tag||ch.note))
+      b.title=ch.moves||ch.note
+      tr.insertCell().append(links.wrap(ch,b))
+      tr.onmouseenter=()=>markGroup(ch)
+      tr.onmouseleave=()=>markGroup()
+      tr.onclick=e=>{if(!e.target.closest('button,.phase-subtotal'))b.click()}
+      chaptersUI.push(b)
+      const tail=ch.name==='收尾'
+      tr.append(el('td','phase-pause',seconds(ch.pauseMs)),
+        el('td','',tail?'—':(ch.approximate&&ch.ms!=null?'≈':'')+seconds(ch.ms)),
+        el('td','',ch.steps||'—'),el('td','',number(ch.tps)))
+      if(ch.group&&chapters[i-1]?.group===ch.group)continue
+      const cell=el('td','phase-subtotal')
+      if(ch.group){
+        cell.rowSpan=chapters.filter(c=>c.group===ch.group).length
+        cell.dataset.group=ch.group
+        cell.append(el('strong','',ch.group),seconds(phases.subtotals?.[ch.group]))
+      }else cell.textContent=seconds(ch.ms==null?null:ch.ms+(ch.pauseMs??0))
+      tr.append(cell)
     }
-    const foot=el('div','phase-row total');
-    const elapsed=phases.timed?(phases.duration_ms??row.duration_ms):null;
-    for(const str of ['合计',showTime(elapsed),phases.htm,number(phases.tps)])foot.append(el('span','',str));
-    side.append(foot);
-    side.append(el('p','note','点阶段跳至开头。左右方向键可逐步回放。'));
+    const foot=table.createTFoot().insertRow()
+    foot.append(el('th','','合计'),el('td','phase-pause',seconds(phases.pauseMs)),
+      el('td','',seconds(phases.executionMs)),el('td','',phases.htm),
+      el('td','',number(phases.executionTps)),el('td','',seconds(phases.spanMs)))
+    const estimate=row.mode==='smart'&&!row.imported?'按 40 毫秒估算首步用时。':'动作起点按前一帧估算，同帧多步均分。'
+    side.append(table,el('p','note','单位为秒。首段停滞从起表算起，小计含停滞。表内 TPS 只计执行时间。'),
+      el('p','note',estimate+'点击阶段可跳转。'))
+    if(phases.spanMs>row.duration_ms+.5)side.append(el('p','note','分段合计覆盖完整手序，成绩仍以起停表为准。'))
   }
   function markGroup(ch){
     keys.forEach((b,i)=>b.classList.toggle('part',!!ch&&i>=ch.start&&i<ch.end));
@@ -280,6 +299,7 @@ export function player(box,side,row,media,warn,segment,resume,relative=null){
     }else startPlayback()
   }
   function onKey(e){
+    if(e.defaultPrevented||box.closest('[inert]')||e.target.closest('[role=separator]'))return;
     if(e.altKey||e.metaKey||e.ctrlKey||e.target.closest('input,select,textarea'))return;
     if(['ArrowRight','ArrowLeft'].includes(e.code)){
       e.preventDefault();step(e.code==='ArrowRight'?1:-1);
@@ -287,9 +307,10 @@ export function player(box,side,row,media,warn,segment,resume,relative=null){
   }
   window.addEventListener('keydown',onKey);
   progress.oninput=()=>seek(null,Number(progress.value));
-  if(resume?.model??row.videoHealth?.issue)model?.select(true);
+  model?.select(resume?.model??true);
   const restored=resume?.cursor==null?undefined:Math.max(0,Math.min(events.length,resume.cursor))
-  tick(resume?.now||0,resume?restored??(lead&&resume.now<=origin+.00001?0:undefined):0);
+  // 初始静帧按选手实际持方显示，仍可回退逐步查看起手调整。
+  tick(resume?.now??origin,resume?restored??(lead&&resume.now<=origin+.00001?lead:undefined):lead);
   const cleanup=()=>{
     closed=true;stop();unscale();links?.close();model?.close();
     window.removeEventListener('keydown',onKey);

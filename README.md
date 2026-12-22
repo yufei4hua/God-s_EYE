@@ -1,6 +1,8 @@
 # GodsEYE
 
-上帝之眼：在电脑浏览器里完成魔方计时、录像和三阶自动复盘。下载本分支的 [GodsEYE.html](GodsEYE.html)，保留 `.html` 后缀，用 Chrome 或 Edge 打开即可。页面内置 A、B、C 三套感知模型、ONNX 运行库和三阶 WebAssembly 解算器，离线可用。
+下载 [GodsEYE 桌面复盘完整版](GodsEYE-Desktop.html)，用 Chrome 或 Edge 打开即可离线计时、录像和复盘。页面内置原版 A、B、C 三套感知模型、ONNX 运行库和三阶 WebAssembly 解算器。[原版](GodsEYE.html)、[上一版 29 FPS](GodsEYE-29FPS.html) 和 [25 FPS 版](GodsEYE-25FPS.html) 仍可单独使用。
+
+新版默认请求 1280 × 720、29 FPS，也可选择其他规格。实际分辨率和帧率以相机预览和复盘统计为准。起表前的动作保留在手序里，不会触发抢表判罚。观察期打乱核验不符只作提醒，程序仍按给定公式解算。停表未复原判定和手动标记仍然有效。旧成绩的判定不变。
 
 [▶ 在 B 站观看 GodsEYE 使用演示](https://www.bilibili.com/video/BV15FUPzzEWe/) · 录像导入、机位设置、现场计时与 CFOP 分段复盘
 
@@ -11,6 +13,26 @@
 3. 点击「本地解算」。打开成绩，在「选手视角」与「白顶绿前」之间切换。可以点选动作或 CFOP 分段来定位画面。画面不足以判断持方时，页面保留原复原公式。
 
 现场计时可连接内置或 USB 摄像头。相机和蓝牙需要浏览器授权。推理优先使用 WebGPU，初始化失败时尝试 CPU 的 WASM 后端。设备与浏览器会影响帧率和支持的功能。
+
+## 计时与桌面复盘
+
+- 轻按空格进入观察。再次按住空格至少 0.2 秒，数字变绿后松开起表。提前松开会继续观察。盲拧没有观察阶段，直接长按空格起表。计时中按任意键停表，观察时按 Esc 取消。点击或触屏操作保持原样。
+- 窗口宽度达到 1200 像素时，停表后在右侧显示本把复盘。点历史成绩切换记录，拖动分隔线调宽度，或聚焦后按左右键微调。右上角「复盘」可收起或展开，下一把停表后自动打开。窄屏点击成绩查看弹窗。
+- 有手序时默认显示模型，三阶选手视角从左前上方看 U、L、F，初始停在起手调整之后。可逐步后退查看起手转体，也可切回原片。摄像头在选手左后方、拍到魔方 L 和 B 面时，在训练设置里选「左后」。已有成绩可在复盘内单独改机位。缺少持方证据时按原手序显示。
+
+## 实时识别与后台复查
+
+在「训练设置」中勾选「录像时同步识别，停表后搜索」。计时器会显示预热、实时识别、积压帧数或仅录像的原因。上一把还在收尾时，新一把可以在另一条线程开始识别。复盘底部可查看计算设备、识别队列峰值、收尾积压、跳帧数和「停表至结果」。
+
+- 已解出完整手序时先显示结果。识别跳帧较多时，程序在后台用原片复查。复查有差异会在详情中提示，保留实时手序与成绩。关闭页面会中断尚未完成的复查。
+- 实时识别未能完成或没找到手序时，程序继续尝试从录像解算。此时等待可能较长。录像解算与实时识别使用独立线程，录像任务之间仍然排队。
+- Linux 上可从「训练设置」查看实际计算设备和 WebGPU 回退原因。在本机的独立 Edge 测试进程中，加上 `--enable-features=Vulkan --use-angle=vulkan` 后可以使用 NVIDIA GPU。该结果取决于浏览器、驱动和硬件。HTML 不会修改浏览器参数。
+
+## CFOP 分段
+
+- 停滞从上一段末步完成算到本段首步开始，归入本段。首段从起表算起，跳过的阶段不占时间。执行从本段首步开始算到末步完成。分段表的 TPS 只计执行时间，成绩列表仍显示整把 TPS。
+- CF 合计十字和四组 F2L，OP 合计 OLL 和 PLL，或单段 ZBLL。两项小计都包含各自的停滞。AUF 和收尾另列。分段覆盖完整手序，可能超出起停表区间。
+- 视觉解算只输出动作完成帧。起点用前一帧的时间估算，单步通常约为一帧，同帧多步平分这一帧。29 FPS 下每帧约 34.5 毫秒，25 FPS 下约 40 毫秒，显示三位小数便于核对，单步 TPS 受采样精度影响较大。
 
 ## 分享解算失败的样本
 
@@ -27,14 +49,23 @@
 ## 开发
 
 源码、示例、测试和构建工具都在 [development/](development/)。使用 Node.js 22.12 或更高版本和 npm。
-模型权重不在里面，但嵌入在html中，随便一个AI就能分离出来。
 
 ```sh
 cd development
 npm ci
-npm run verify
+npm run assets -- ../GodsEYE.html
+npm run build:full
+node tools/verify.mjs GodsEYE
+cp dist/GodsEYE.html ../GodsEYE-Desktop.html
+npm run test:full
+node test/desktop-ui.mjs
+node test/cfop-ui.mjs
+node tools/build-test-pages.mjs
+node test/cfop-video.mjs
+node test/realtime-ui.mjs
+GE_VULKAN=1 node test/benchmark.mjs
 ```
 
-以上命令会生成无模型的 `dist/GodsEYE-community.html` 并运行验证。要复现根目录的自动复盘版，按[构建说明](development/docs/BUILD.md)导入与 `assets.lock.json` 匹配的授权基准资源，省略可选案例清单，在干净工作区执行 `npm run build:full`。该导入命令校验的是基准发行文件，根目录的成品可直接运行。
+生成的完整版位于 `development/dist/GodsEYE.html`。导入工具核对原文件及各项资源的 SHA-256。浏览器测试需要 Chrome 或 Edge，详见[构建说明](development/docs/BUILD.md)。
 
 [开发说明](development/README.md) · [适配器指南](development/docs/ADAPTERS.md) · [代码地图](development/docs/ARCHITECTURE.md) · [贡献指南](development/CONTRIBUTING.md) · [第三方声明](development/THIRD_PARTY_NOTICES.txt)

@@ -39,7 +39,7 @@ await run(target,async(page,browser)=>{
     await page.keyboard.press('Space')
     assert.equal(await page.$eval('body',e=>e.dataset.phase),'inspection')
     assert.equal(await page.$eval('#practiceGroup',e=>e.disabled),true)
-    await page.keyboard.press('Space')
+    await page.keyboard.press('Space',{delay:240})
     assert.equal(await page.$eval('body',e=>e.dataset.phase),'running')
     await pause(delay)
     await page.keyboard.press('Space')

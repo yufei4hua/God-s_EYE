@@ -66,7 +66,7 @@ await run('GodsEye-Wired-Blind.html',async page=>{
  await page.reload();await ready()
  await click('#blindSettings');await shot('compact')
  await close()
- await page.keyboard.press('Space')
+ await page.keyboard.press('Space',{delay:240})
  await pause(390)
  assert.equal(await page.$eval('body',e=>e.dataset.phase),'running')
  assert(await page.$eval('#practiceGroup',e=>e.disabled))

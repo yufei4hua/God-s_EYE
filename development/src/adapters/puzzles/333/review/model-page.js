@@ -29,7 +29,7 @@ export function modelPage(box,screen,events,times,states,phases,media,changed){
   panel.append(status,legend,help)
   box.append(bar,screen,panel)
   const bottom=phases?.relative?'D':phases?.bottom||'D'
-  let active=false,dim=false,scene,at=0,force=0,view=bottom
+  let active=false,dim=false,scene,at=0,force=0,view='D'
   let last=-1,oldAmount=-1
   try{dim=localStorage.getItem('godseye.modular.model.shadow')==='1'}catch{}
   const preset=el('button','model-orient')
@@ -37,12 +37,13 @@ export function modelPage(box,screen,events,times,states,phases,media,changed){
   function applyView(){
     preset.textContent=names[view]+'底'
     preset.title=view==='D'?'按分段底色查看':'改为白顶绿前'
-    const slot=!phases?.relative&&view===phases?.bottom?firstSlot(phases):null
+    // 相对手序已经换算到选手坐标。固定观察左前角，首对槽位不再改变初始取景。
+    const slot=view==='D'?'LF':firstSlot(phases)
     panel.dataset.bottom=view
     panel.dataset.frontSlot=slot||''
     scene?.reset(view,slot)
   }
-  function home(){view=bottom;applyView()}
+  function home(){view='D';applyView()}
   function draw(){
     if(!active||!scene)return
     const [i,amount]=sample(at,force)

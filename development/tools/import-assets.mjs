@@ -5,7 +5,9 @@ import {check,lock,root,sha256} from './assets.mjs'
 
 const file=process.argv[2]
 if(!file)throw Error('用法 npm run assets -- /path/to/GodsEye-Wired-Blind.html')
-const html=check('原单文件',readFileSync(file),lock.source).toString('utf8')
+const source=readFileSync(file)
+const expected=[lock.source,lock.repositorySource].find(entry=>entry.size===source.length)
+const html=check('原单文件',source,expected).toString('utf8')
 const block=html.match(/<script id="assets" type="application\/json">([^<]+)<\/script>/)
 if(!block)throw Error('未找到资源块')
 const {worker,files}=JSON.parse(block[1])

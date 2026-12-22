@@ -119,6 +119,9 @@ export function settingsPanel({store,engine,camera,group,processor,onChange,demo
   const description=native?(engine.error||engine.reason||'相机和录像仅在本机处理。关闭同步识别后，在停表时从原片开始解算。'):
     decoderFor(group)?.label||'当前项目未加载自动识别模型。可以计时、保存录像并查看本地成绩。'
   const status=note(description)
+  if(native&&engine.provider==='wasm'&&engine.reason&&/linux/i.test(platform.caps.platform)){
+    status.textContent+='。当前使用 CPU。Linux 上可检查浏览器是否启用硬件加速以及 Vulkan。'
+  }
   const compat=btn('导出设备信息',()=>{
     const data=JSON.stringify(compatibility(camera,engine),null,2)
     saveFile(new Blob([data],{type:'application/json'}),'GodsEYE-device.json')

@@ -125,7 +125,7 @@ export function drawCube(ctx,width,height,cfg,{state=identity,move,amount=0,yaw=
   return buttons
 }
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v))
-export function scene(parent,cfg,onPick){
+export function scene(parent,cfg,onPick,homeYaw=34){
   const canvas=document.createElement('canvas')
   canvas.className='bld-cube'
   canvas.tabIndex=0
@@ -133,7 +133,7 @@ export function scene(parent,cfg,onPick){
   canvas.setAttribute('aria-label','三维魔方，拖动或按方向键旋转，双击复位')
   parent.append(canvas)
   const ctx=canvas.getContext('2d')
-  let yaw=34,pitch=29,zoom=1,config=cfg,params={},hits=[],drag=null,closed=false
+  let yaw=homeYaw,pitch=29,zoom=1,config=cfg,params={},hits=[],drag=null,closed=false
   function draw(){
     const {clientWidth:w,clientHeight:h}=canvas
     if(closed||!w||!h)return
@@ -146,7 +146,7 @@ export function scene(parent,cfg,onPick){
   }
   const observer=new ResizeObserver(draw)
   observer.observe(canvas)
-  function reset(){yaw=34;pitch=29;zoom=1;draw()}
+  function reset(){yaw=homeYaw;pitch=29;zoom=1;draw()}
   const face=f=>{
     yaw=({U:0,F:0,D:0,R:90,L:-90,B:180})[f]
     pitch=f==='U'?90:f==='D'?-90:0

@@ -158,7 +158,7 @@ await run(process.argv[2]||'GodsEye-Wired-Blind.html',async(page,browser)=>{
   assert.equal(parsed.rows.length,1)
   await page.reload();await ready(page);await picked(next)
   await page.waitForFunction(()=>document.querySelector('#formula').textContent.includes(' '))
-  for(let i=0;i<3;i++)await page.keyboard.press('Space')
+  for(let i=0;i<3;i++)await page.keyboard.press('Space',{delay:240})
   await page.waitForSelector('.score')
   assert.equal(await page.$eval('.ordinal',e=>e.textContent),'1')
   console.log('PASS empty group, last group, legacy membership, mobile layout, archive and next solve')

@@ -3,6 +3,10 @@
     "size": 18964185,
     "sha256": "a0a0102d930fe601f68f88c5ed29d16d644765ba284f530c700c833dbf1b3bde"
   },
+  "repositorySource": {
+    "size": 19123749,
+    "sha256": "ec677ca8c2edc1a1033a2e51f7df8b59d38eda32e4275e79f8a23f4b58408eea"
+  },
   "files": {
     "A.onnx": {
       "size": 2523212,

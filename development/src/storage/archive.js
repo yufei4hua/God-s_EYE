@@ -68,6 +68,8 @@ async function recover(source,sub=false){
     const {result,dnf,stopCheck,analysis,tps,prestart}=old
     row.stopBefore={result,dnf,stopCheck,analysis,tps,prestart}
   }
+  // 仅保留旧备份中已保存的判罚，不根据动作时间戳重新判罚。
+  if(source.check==='wrong'||source.verification?.status==='wrong')row.check='wrong'
   if(source.dnf&&source.prestart?.count){
     assert(Number.isSafeInteger(source.prestart.count)&&source.prestart.count>0,'起表前动作数无效')
     row.dnf=true;row.prestart={count:source.prestart.count}
@@ -94,8 +96,6 @@ async function recover(source,sub=false){
       restoreView(row,source)
       row.analysis=complete?'ready':row.result.events.length?'partial':'failed'
       if(complete)row.tps=duration_ms?valid.length*1000/duration_ms:null
-      const early=valid.filter(e=>e.ms<0).length
-      if(early){row.dnf=true;row.prestart={count:early}}
     }else if(source.result){
       row.analysis='failed';row.result={ok:false,reason:'备份中没有完整手序。'}
     }
@@ -110,22 +110,19 @@ async function recover(source,sub=false){
   if(source.result?.ok===true){
     const moves=source.result.events
     assert(Array.isArray(moves)&&moves.length&&moves.length<=14400,'手序长度无效')
-    const events=moves.map(({move,ms,frame,shared,inferred},i)=>{
+    const events=moves.map(({move,ms,frame,frameMs,shared,inferred},i)=>{
       assert(typeof move==='string'&&/^[URFDLB](2|')?$/.test(move),'动作格式无效')
       assert(Number.isFinite(ms)&&Math.abs(ms)<=Number.MAX_SAFE_INTEGER&&(!i||ms>=moves[i-1].ms),'动作时间无效')
-      return {move,ms,...(Number.isSafeInteger(frame)&&frame>=0?{frame}:{}),shared:!!shared,inferred:!!inferred}
+      return {move,ms,...(Number.isSafeInteger(frame)&&frame>=0?{frame}:{}),
+        ...(Number.isFinite(frameMs)&&frameMs>0&&frameMs<=300?{frameMs}:{}),shared:!!shared,inferred:!!inferred}
     })
     const ph=source.result.phases
     const face=ph?.manual&&typeof ph.bottom==='string'&&ph.bottom.length===1&&faces.includes(ph.bottom)?ph.bottom:null
-    const phases=await analyze(row.initial,events,duration_ms,face)
+    const phases=await analyze(row.initial,events,duration_ms,face,undefined,source.result.info?.hz)
     row.tps=phases.tps
     row.analysis='ready'
     row.result={ok:true,events,phases,final:solved}
     restoreView(row,source)
-    const before=events.filter(e=>e.ms<0).length
-    if(before){row.dnf=true;row.prestart={count:before}}
-    const late=events.at(-1).ms-duration_ms
-    if(late>160)row.result.late_turns={count:events.filter(e=>e.ms>duration_ms).length,ms:late}
   }else if(source.analysis==='failed'||source.result?.ok===false){
     row.analysis='failed';row.result={ok:false,reason:'原记录未解出完整手序。'}
   }else if(source.analysis==='skipped'&&row.wrong){

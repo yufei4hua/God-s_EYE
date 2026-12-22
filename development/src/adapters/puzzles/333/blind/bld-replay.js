@@ -66,7 +66,7 @@ export function blindModel(box,screen,path,times,media,changed){
     enabled=on
     screen.hidden=on;tools.hidden=panel.hidden=!on
     src.setAttribute('aria-pressed',String(!on));model.setAttribute('aria-pressed',String(on))
-    if(on&&!viewer)viewer=scene(canvas,scheme)
+    if(on&&!viewer)viewer=scene(canvas,scheme,null,-45)
     draw(true)
     if(switched)changed?.(on)
   }

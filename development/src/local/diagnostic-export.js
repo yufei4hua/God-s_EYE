@@ -72,7 +72,7 @@ export function diagnosticSelection({store,paint,refresh,group,busy}){
     const ids=shown.filter(r=>selected.has(r.record_id)).map(r=>r.record_id)
     const records=new Map((await store.read()).map(r=>[r.record_id,r]))
     const rows=ids.map(id=>records.get(id))
-    if(modal.active||!enabled||current.id!==group().id||ids.length!==selected.size||ids.some(id=>!selected.has(id)))return
+    if(modal.blocking||!enabled||current.id!==group().id||ids.length!==selected.size||ids.some(id=>!selected.has(id)))return
     if(rows.some(r=>!r)){await refresh();throw Error('部分成绩已删除，请重新核对')}
     if(rows.some(r=>pending(r)||busy(r.record_id)))throw Error('所选成绩仍在保存或解算，请稍后导出')
     const bytes=rows.reduce((s,r)=>s+(r.bytes||0),0)

@@ -15,6 +15,7 @@ import {exportActions} from '../adapters/puzzles/333/review/export-panel.js'
 import {relativePath} from '../adapters/puzzles/333/review/relative.js'
 import {supplement} from '../adapters/puzzles/333/vision/view-evidence.js'
 import {withJob} from '../storage/ledger.js'
+import {reviewDock} from './review-dock.js'
 import {$,el,btn,field,note,row,select,modal,releaseMovie,saveFile} from './ui.js'
 
 export const active=r=>['pending','queued','working'].includes(r.analysis)
@@ -44,13 +45,16 @@ function explain(box,record){
   if(!active(record)&&gate?.status==='unsolved')warn('停表未复原 · '+gate.conflicts+' 帧有明显混色。原计时 '+clock(record.duration_ms)+' 秒。','late-alert')
   if(!active(record)&&record.manualStop)warn('停表已手动核验通过。'+(record.prestart?.count?'起表前动作判罚仍然有效。':''))
   if(record.dnf&&record.prestart?.count)warn('起表前检测到 '+record.prestart.count+' 个动作，判为 DNF。原成绩 '+clock(record.duration_ms)+' 秒。')
+  if(!record.wrong&&(record.check==='wrong'||record.verification?.status==='wrong'))
+    warn('观察期画面与打乱可能不符，解算仍使用给定的打乱公式。')
   if(record.wrong){
     if(record.manualFlag)warn('已手动标记打乱错误。')
     else if(record.analysis==='skipped')warn('观察期有多处格色与打乱冲突，已跳过解算。'+
       (record.media==='ready'?'如属误判，可撤销打乱错误，再用原片重新解算。':''))
     else warn('观察期有多处格色与打乱冲突，可对照原片核对。')
   }
-  if(!r?.ok&&r?.fallback)warn(r.fallback+'，已用原片复查。')
+  if(r?.fallback)warn(r.fallback+(r.info?.source==='file'?'，已用原片解算。':'。'))
+  if(record.liveDisabled)warn('本把关闭了同步识别，停表后从原片开始解算。')
   if(r?.tailCaution)warn(tailMessage(r.tailCaution),'late-alert')
   if(r?.events?.some(e=>e.inferred))warn('带 * 的步骤由末层手法和画面联合推断。')
   const issue=record.media==='ready'&&record.videoHealth?.issue
@@ -93,7 +97,13 @@ function stats(result,health){
   if(Number.isFinite(feedback))pair('停表至结果',ms(feedback))
   else if(Number.isFinite(wait))pair('含排队与分段',ms(wait))
   if(liveInfo)pair('流式首遍',liveInfo.frames+' 帧 · '+ms(liveInfo.wall))
-  if(info.source==='live')pair('识别队列跳帧',String(info.drops||0))
+  const live=info.source==='live'?info:liveInfo
+  if(live){
+    if(live.parallelFrames)pair('CPU 并行推理',live.parallelFrames+' 帧')
+    if(live.parallelIssue)pair('辅助线程','已回到单线程 · '+live.parallelIssue)
+    if(live.peak!=null)pair('识别队列','峰值 '+live.peak+' 帧 · 收尾积压 '+live.backlog+' 帧')
+    pair('识别队列跳帧',String(live.drops||0))
+  }
   if(method)pair('路径',method+(mirror?' · 镜像':''))
   return detail
 }
@@ -102,7 +112,17 @@ export class Details {
     Object.assign(this,{store,refresh,retry,progress,cancel,inFlight,canOpen,processor})
     this.measuring=new Set()
   }
+  showReview(review){
+    if(!this.reviewNote)return
+    const text=!review?'实时识别跳帧较多，已先显示实时手序。后台复查尚无结果。':
+      review.stopCheck?.status==='unsolved'?'原片复查提示停表未复原，请核对录像。已保留实时判定。':
+      !review.ok?'原片复查未能确认手序，已保留实时结果。':
+      review.same?'原片复查与实时手序一致。':'原片复查与实时手序有差异，请核对录像。已保留实时结果。'
+    this.reviewNote.textContent=text
+    this.reviewNote.className=review&&!review.same?'late-alert':'note'
+  }
   close(){
+    this.reviewNote=null
     this.closeExports?.();this.closeExports=null
     this.cleanup?.();this.cleanup=null
     this.id=this.latest=this.progressUI=null
@@ -121,14 +141,21 @@ export class Details {
     await this.draw({scramble:inverse,initial,analysis:'ready',demo:true,tps:phases.tps,duration_ms:duration,
       result:{ok:true,phases,events,final:solved}},null)
   }
+  // 停表到成绩入库之间仍有录像尾段。预先记下目标，旧把的异步更新不能覆盖新选择。
+  reserve(id){
+    return this.request={id,revision:modal.revision}
+  }
+  get targetId(){
+    return this.request?.revision===modal.revision?this.request.id:this.id
+  }
   async show(id){
-    const serial=this.request=(this.request||0)+1
-    const rev=modal.revision
+    if(!this.canOpen())return
+    const request=this.reserve(id)
     const [record,blob]=await Promise.all([this.store.get(id),this.store.media(id)])
     // 旧片在打开时检查，不改写原成绩或录像。
     if(blob&&record?.camera&&!record.imported&&!record.videoHealth)
       record.videoHealth=await videoHealth(blob,((record.inspection_ms||0)+record.duration_ms)/1000)
-    if(!record||serial!==this.request||rev!==modal.revision||!this.canOpen())return
+    if(!record||request!==this.request||request.revision!==modal.revision||!this.canOpen())return
     if(this.inFlight.has(id)&&record.analysis==='none')record.analysis='pending'
     await this.draw(record,blob)
   }
@@ -165,7 +192,9 @@ export class Details {
     const id=record.record_id,demo=record.demo
     const blind=record.mode==='blind',native=classic(record)
     const title=!native?'第 '+record.num+' 把 · '+puzzleOf(record).label+' 复盘':blind?(demo?'盲拧复盘 · 示例':'第 '+record.num+' 把 · 盲拧复盘'):demo?'模型复盘 · 示例':'第 '+record.num+' 把 · 复盘'
-    const content=modal.show(title,blind?'review bld-review':'review',()=>this.close())
+    const classes='review'+(blind?' bld-review':'')+(demo?'':' dockable')
+    const content=modal.show(title,classes,()=>this.close())
+    if(id)reviewDock.select(id)
     this.id=id;this.latest=record
     this.poseProgress=null
     const result=record.result,events=result?.events||[]
@@ -191,6 +220,11 @@ export class Details {
     scramble.append(el('small','',blind?'白顶绿前打乱':'打乱'),el('span','',record.scramble))
     const messages=el('div','review-alerts')
     explain(messages,record)
+    if(result?.reviewRequested){
+      this.reviewNote=el('p','note')
+      messages.append(this.reviewNote)
+      this.showReview(result.backgroundReview)
+    }
     const warn=s=>messages.append(note(s))
     content.append(header,scramble,messages)
     let relative=null
@@ -220,7 +254,7 @@ export class Details {
     }
     if(active(record)){
       const bar=el('progress','loader')
-      const text=note('正在本地解算，可关闭窗口继续练习。')
+      const text=note('正在本地解算，可继续练习。')
       content.append(text,bar)
       if(this.inFlight.has(id))content.append(btn('取消计算',()=>this.cancel(id),'link'))
       else text.textContent='正在另一个训练台窗口中解算。'
@@ -249,7 +283,7 @@ export class Details {
       const segment=async bottom=>{
         if(active(record)){warn('解算完成后可重新选择底色。');return}
         try{
-          const phases=await analyze(record.initial,events,record.duration_ms,bottom)
+          const phases=await analyze(record.initial,events,record.duration_ms,bottom,undefined,result.info?.hz)
           if(this.latest!==record)return
           result.phases=phases
           if(!demo)await this.store.update(id,{result})
