@@ -1,7 +1,7 @@
 import {timeScale} from './time-scale.js'
 import {el,icon,select} from '../../../../local/ui.js'
 import {clock} from '../../../../station/timing.js'
-import {timedPose,firstSlot} from './model-state.js'
+import {timedPose} from './model-state.js'
 import {renderer} from './model-renderer.js'
 import {codeTitle} from '../blind/bld-cube.js'
 import {stages,fastest,lastLayer} from './last-layer.js'
@@ -180,7 +180,7 @@ function pane(sheet,title,source,parts,stage,model){
     screen.classList.add('ll-model')
     scene=renderer(screen)
     const {events,times,phases}=model
-    scene.reset(phases.relative?'D':phases.bottom,phases.relative?null:firstSlot(phases))
+    scene.reset('D','LF')
     sample=timedPose(events,times)
     const points={}
     for(const name of stages){

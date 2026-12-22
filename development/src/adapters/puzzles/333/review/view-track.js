@@ -11,7 +11,9 @@ const normalize=m=>{
   return x.concat(cross(z,x),z)
 }
 function neutral(samples,side,bottom,pitch=27){
-  const seed=viewBasis(side,pitch),prior=transpose(seed)
+  // 旧记录常用“后”表示正后到左后。正后作为起点时，偏左超过 45° 会把前面误作右面。
+  // 用这段安装范围的中点初始化，实际角度仍由帧间姿态拟合。明确的斜机位使用自己的轴线。
+  const seed=viewBasis(side,pitch,side==='back'?22.5:0),prior=transpose(seed)
   let center=seed
   // 相邻帧可见面会变动，安装角基本不变。将 24 个对称姿态折回同一象限再迭代。
   for(let pass=0;pass<7;pass++){

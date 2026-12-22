@@ -117,6 +117,16 @@ for(const side of sides)for(const first of FRAMES){
   assert.equal(manual.nets[2][4]+manual.nets[2][22],'DL')
   assert.equal(relativePath(synthetic(words,side,first,{hide:true}).row),null)
 }
+// 斜拍录像标为“后”时，仍应得到真实起手方向和选手手序。
+for(const first of FRAMES){
+  const words=['R','U',"R'","U'",'F','y','L']
+  for(const yaw of [-12,0,34,45,54,60]){
+    const {row}=synthetic(words,'back',first,{yaw})
+    const path=relativePath(row)
+    assert.equal(path.first,tag(first),'back yaw '+yaw)
+    assert.equal(path.formula,[...spinWords(first),...words].join(' '))
+  }
+}
 // 两个同面转动跨分段不合并，低帧率标记，不完整数据退出。
 const pair=synthetic(['R','R','U'],'left',HOME,{phase:true,hz:9}).row
 pair.result.events[1].sec=.43

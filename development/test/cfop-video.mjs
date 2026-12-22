@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
 
 await run('render.html',async page=>{
-  const meta=await page.evaluate(()=>generate({rate:25,hold:5,
+  const meta=await page.evaluate(()=>generate({rate:25,hold:5,yaw:-126,
     words:"D' R U R' L' U' L R' U R L U L' F R U R' U' F' R U R' U' R' F R2 U' R' U' R U R' F' U'"}))
   const data=await page.evaluate(()=>new Promise(resolve=>{
     const r=new FileReader()
@@ -27,6 +27,8 @@ await run('render.html',async page=>{
     document.querySelector('#importStart').value='1.400'
     document.querySelector('#importEnd').value=meta.at.toFixed(3)
   },meta)
+  // 选手黄顶绿前，从左后方拍摄。旧“后”机位配置很容易错判为橙前。
+  await page.select('#importSide','back')
   await page.click('#submitVideo')
   await page.waitForFunction(()=>document.querySelector('#manualStop')&&!document.querySelector('.score .busy'),{timeout:65000})
   const row=await page.evaluate(async()=>{
@@ -47,6 +49,25 @@ await run('render.html',async page=>{
   assert(phases.timed&&phases.executionTps>0)
   assert(phases.chapters.every(ch=>!ch.steps||ch.ms>0&&ch.pauseMs>=0&&Number.isFinite(ch.tps)))
   await page.waitForSelector('.phase-table')
+  assert.match(await page.$eval('#reviewHold',s=>s.options[0].text),/黄顶绿前/)
+  assert.equal(await page.$$eval('.move:not(.setup-step)',nodes=>nodes.map(e=>e.innerText).join(' ')),meta.expected)
+  // 读取浏览器合成后的画面，覆盖模型状态、渲染矩阵和画布。黄顶绿前时，左面应为红色。
+  const canvas=await page.waitForSelector('.model-view canvas',{visible:true})
+  const image=await canvas.screenshot({encoding:'base64'})
+  const colors=await page.evaluate(async data=>{
+    const img=new Image()
+    img.src='data:image/png;base64,'+data
+    await img.decode()
+    const ctx=new OffscreenCanvas(img.width,img.height).getContext('2d')
+    ctx.drawImage(img,0,0)
+    return [[0,-.24],[-.185,.09],[.185,.09]].map(([x,y])=>
+      Array.from(ctx.getImageData(img.width/2+x*img.height,(.5+y)*img.height,1,1).data).slice(0,3))
+  },image)
+  console.log('U/L/F centers',colors)
+  const [u,l,f]=colors
+  assert(u[0]>175&&u[1]>145&&u[2]<90)
+  assert(l[0]>155&&l[1]<100&&l[2]<100)
+  assert(f[0]<90&&f[1]>110&&f[1]>f[2])
   await page.screenshot({path:'assets/cfop-video.png'})
   console.log('PASS 25 FPS import, model, solver, recording and pre-start moves')
 })

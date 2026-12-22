@@ -85,10 +85,10 @@ export function spinWords(rot,via=null){
   return choices.sort((a,b)=>a.cost-b.cost)[0].word
 }
 // 相机前后以魔方坐标命名。选手侧观察 F，另一侧观察 B。
-export const positions={left:'左 · 选手左侧',right:'右 · 选手右侧',front:'前 · 近选手（拍 F）',back:'后 · 选手对面（拍 B）',backLeft:'左后 · 拍 L 和 B'}
+export const positions={left:'左 · 选手左侧',right:'右 · 选手右侧',front:'前 · 近选手（拍 F）',back:'后 · 选手对面（拍 B）',backLeft:'左后 · 拍 L 和 B',backRight:'右后 · 拍 R 和 B'}
 export const position=s=>Object.hasOwn(positions,s)?s:'left'
 export function viewBasis(side,pitch=23,yawOffset=0){
-  const yaw=({front:0,right:90,back:180,backLeft:-135,left:-90}[position(side)]+yawOffset)*Math.PI/180
+  const yaw=({front:0,right:90,back:180,backLeft:-135,backRight:135,left:-90}[position(side)]+yawOffset)*Math.PI/180
   const e=pitch*Math.PI/180,c=Math.cos(yaw),s=Math.sin(yaw),a=Math.sin(e),b=Math.cos(e)
   return [c,0,-s,-a*s,b,-a*c,b*s,a,b*c]
 }

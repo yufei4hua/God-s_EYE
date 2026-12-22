@@ -211,7 +211,7 @@ export function exportRenderer(size,readback=false){
   const image=document.createElement('canvas')
   image.width=image.height=size
   const ctx=image.getContext('2d',{alpha:false,willReadFrequently:readback})
-  const camera=basis('D',Math.PI/4,.49)
+  const camera=basis('D',slotYaw('D','LF'),.49)
   const bg=ctx.createRadialGradient(.5*size,.36*size,0,.5*size,.36*size,.79*size)
   bg.addColorStop(0,'#ffffff');bg.addColorStop(.65,'#f4f7fc');bg.addColorStop(1,'#e7eef9')
   let lost=false

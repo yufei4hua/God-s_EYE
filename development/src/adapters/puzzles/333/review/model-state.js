@@ -32,9 +32,9 @@ export function firstSlot(phases){
 export function slotYaw(bottom,slot){
   const up=scale(NORMAL[FACES.indexOf(bottom)],-1)
   const front=Math.abs(up[2])?[0,1,0]:[0,0,1]
-  if(!slot||slot.length!==2)return Math.PI/4
+  if(!slot||slot.length!==2)return -Math.PI/4
   const [a,b]=[...slot].map(f=>NORMAL[FACES.indexOf(f)])
-  if(!a||!b||dot(a,b)||dot(a,up)||dot(b,up))return Math.PI/4
+  if(!a||!b||dot(a,b)||dot(a,up)||dot(b,up))return -Math.PI/4
   const slotCenter=add(a,b)
   return Math.atan2(dot(slotCenter,cross(up,front)),dot(slotCenter,front))
 }
