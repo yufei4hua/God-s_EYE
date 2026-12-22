@@ -52,6 +52,7 @@ async function station(){
   const progress=new Map(),inFlight=new Set(),saving=new Set()
   const channel=!store.temporary&&typeof BroadcastChannel==='function'?new BroadcastChannel('GodsEYE.modular.v1.changes'):null
   let detail,inspection,tracking,verified
+  let trackEnabled=!!store.cfg.trackScramble,trackingSince=0
   const gan=new Gan(()=>{if(mode==='smart')smartStatus()})
   const liveVision=()=>classic(currentGroup)&&visual(currentGroup)
   function showEngine(){
@@ -78,7 +79,8 @@ async function station(){
       if(inspection&&timer.phase==='inspection'){
         const stamp=data.live?timer.observation/1000+data.stamp:data.stamp
         if(stamp>=timer.observation/1000&&time-stamp<1.6)showCheck(inspection.add(data.grid,stamp))
-      }else if(tracking&&!data.live&&timer.phase==='idle'){
+      }else if(tracking&&!data.live&&timer.phase==='idle'&&data.stamp>=trackingSince&&
+        (data.session==null||data.session===camera.serial)){
         showCheck(tracking.add(data.grid,data.stamp))
       }
     },
@@ -94,6 +96,7 @@ async function station(){
     $('liveTag').textContent=sourceTags[camera.source]||'电脑'
     $('track').hidden=!camera.connected||!liveVision()
     if(!camera.connected)stopCheck()
+    else syncTracking()
     if(timer.phase==='idle')hint()
   },cameraSide=>store.configure({cameraSide}))
   function showCheck(report){
@@ -109,17 +112,31 @@ async function station(){
   function stopCheck(){
     tracking=inspection=null
     camera.checking=false
-    $('track').textContent='跟踪打乱';$('track').setAttribute('aria-pressed','false')
     showCheck(null)
+  }
+  // 跟踪偏好独立于本把的观察核验。录像收尾和本把解算完成后再启动下一组。
+  function syncTracking(){
+    const button=$('track')
+    button.setAttribute('aria-pressed',String(trackEnabled))
+    const ready=trackEnabled&&target&&camera.connected&&liveVision()&&timer.phase==='idle'&&
+      !camera.recording&&!saving.size&&!inFlight.has(lastId)
+    button.title=!trackEnabled?'开启连续跟踪':ready?'关闭连续跟踪':'已开启，空闲时自动跟踪下一组'
+    if(!ready){
+      if(tracking)stopCheck()
+      return
+    }
+    if(tracking)return
+    trackingSince=performance.now()/1000
+    tracking=new ScrambleProgress(target.scramble)
+    camera.checking=true
+    showCheck({status:'tracking'})
   }
   $('track').onclick=()=>{
     if(!liveVision())return
-    if(tracking)return stopCheck()
-    tracking=new ScrambleProgress(target.scramble)
-    camera.checking=true
-    $('track').textContent='停止跟踪';$('track').setAttribute('aria-pressed','true')
+    trackEnabled=!trackEnabled
     $('track').blur()
-    showCheck({status:'tracking'})
+    syncTracking()
+    store.configure({trackScramble:trackEnabled}).catch(e=>toast('无法保存跟踪偏好 · '+e.message))
   }
   function displayTarget(value){
     stopCheck()
@@ -132,6 +149,7 @@ async function station(){
     $('formula').scrollTop=0
     $('diagram').replaceChildren(puzzleOf(currentGroup).impl.render(value.initial))
     if(mode==='smart')gan.setTarget(value)
+    syncTracking()
   }
   function nextTarget(){
     try{displayTarget(targetOf(currentGroup))}
@@ -247,6 +265,7 @@ async function station(){
     if(inFlight.has(id))return
     if(!visual(record))throw Error('该项目未安装自动复盘模块')
     inFlight.add(id)
+    syncTracking()
     try{
       return await withJob(id,()=>compute(record,file,live,options,again),()=>{
         toast('另一个窗口正在处理本把')
@@ -254,6 +273,7 @@ async function station(){
     }finally{
       if(live)processor.cancelLive(live)
       progress.delete(id);inFlight.delete(id)
+      syncTracking()
       await changed(id)
     }
   }
@@ -425,6 +445,7 @@ async function station(){
   function display(){
     const idle=timer.phase==='idle'
     document.body.dataset.phase=timer.phase
+    syncTracking()
     document.body.classList.toggle('armed',timer.armed)
     if(timer.phase!=='inspection')document.body.classList.remove('ending')
     for(const b of document.querySelectorAll('.bar button,.scramble button,.ledger button,.smart-bar button,#preview,#engineStatus,#trend'))b.disabled=!idle
@@ -513,7 +534,7 @@ async function station(){
         commit.done=true;finishCapture=null
         const recording=smart?null:camera.stop()
         saveAttempt(payload,smart,recording).catch(e=>{if(recording?.live)processor.cancelLive(recording.live);toast('保存本把失败 · '+e.message)})
-          .finally(()=>{saving.delete(pending);saved()})
+          .finally(()=>{saving.delete(pending);saved();syncTracking()})
       }
       if(camera.recording){
         finishCapture=commit

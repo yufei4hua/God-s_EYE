@@ -86,6 +86,14 @@ await run('render.html',async page=>{
   await page.keyboard.press('Escape')
   await page.waitForSelector('#dialog:not([open])')
   const space=()=>page.keyboard.press('Space')
+  const tracking=()=>page.waitForSelector('#verification[data-status=tracking]:not([hidden])')
+  await page.click('#track')
+  await tracking()
+  await page.click('#next')
+  await tracking()
+  await space()
+  await page.keyboard.press('Escape')
+  await tracking()
   for(let i=0;i<2;i++){
     await page.click('#paste')
     await page.$eval('#content textarea',(t,s)=>{t.value=s},meta.scramble)
@@ -105,8 +113,12 @@ await run('render.html',async page=>{
     console.log('before stop',await page.$eval('#captureHint',e=>e.innerText))
     await space()
     await pause(450)
+    assert.equal(await page.$eval('#track',b=>b.getAttribute('aria-pressed')),'true')
   }
   await page.waitForFunction(()=>document.querySelectorAll('.score').length===3&&!document.querySelector('.score .busy'),{timeout:90000})
+  await tracking()
+  await page.click('#track')
+  assert(await page.$eval('#verification',e=>e.hidden))
   await pause(500)
   const rows=await page.evaluate(async()=>{
     const read=q=>new Promise((resolve,reject)=>{q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error)})
