@@ -18,7 +18,7 @@ function resize(value=preferred,save=false){
   }
 }
 export const reviewDock={
-  get available(){return desktop.matches&&$('analytics').hidden},
+  get available(){return desktop.matches},
   get open(){return document.body.classList.contains('review-open')},
   select(id){
     this.selected=id
@@ -34,8 +34,9 @@ export const reviewDock={
   setOpen(open){
     document.body.classList.toggle('review-open',open)
     $('reviewGrip').hidden=!open
+    if(!open&&!$('rows').children.length)$('reviewToggle').hidden=true
     $('reviewToggle').setAttribute('aria-expanded',String(open))
-    $('dismiss').setAttribute('aria-label',open?'收起复盘':'关闭')
+    $('reviewDismiss').setAttribute('aria-label',open?'收起复盘':'关闭')
     this.highlight()
     if(open)resize()
   },
@@ -49,20 +50,20 @@ export const reviewDock={
       if(!e.isPrimary||e.button!==0)return
       e.preventDefault()
       grip.setPointerCapture(e.pointerId)
-      start=e.clientX+$('dialog').offsetWidth
+      start=e.clientX+$('reviewDialog').offsetWidth
     }
     grip.onpointermove=e=>{
       if(grip.hasPointerCapture(e.pointerId))resize(start-e.clientX)
     }
-    grip.onlostpointercapture=()=>resize($('dialog').offsetWidth,true)
+    grip.onlostpointercapture=()=>resize($('reviewDialog').offsetWidth,true)
     grip.onkeydown=e=>{
       if(!['ArrowLeft','ArrowRight'].includes(e.key))return
       e.preventDefault()
-      resize($('dialog').offsetWidth+(e.key==='ArrowLeft'?32:-32),true)
+      resize($('reviewDialog').offsetWidth+(e.key==='ArrowLeft'?32:-32),true)
     }
     window.addEventListener('resize',()=>{if(this.open)resize()})
     desktop.onchange=()=>{
-      const d=$('dialog')
+      const d=$('reviewDialog')
       if(!d.open||!d.classList.contains('dockable'))return
       if(d.inert)return toggle()
       d.close()

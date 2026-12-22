@@ -82,9 +82,9 @@ await run('render.html',async page=>{
   await page.waitForFunction(()=>document.querySelector('.input-preview').readyState>=1)
   await page.$eval('#importScramble',(e,v)=>{e.value=v},meta.scramble)
   await page.click('#submitVideo')
-  await page.waitForSelector('#dialog.review[open] .review-alerts')
-  await page.keyboard.press('Escape')
-  await page.waitForSelector('#dialog:not([open])')
+  await page.waitForSelector('#reviewDialog.review[open] .review-alerts')
+  await page.click('#reviewDismiss')
+  await page.waitForSelector('#reviewDialog:not([open])')
   const space=()=>page.keyboard.press('Space')
   const tracking=()=>page.waitForSelector('#verification[data-status=tracking]:not([hidden])')
   await page.click('#track')
@@ -137,18 +137,36 @@ await run('render.html',async page=>{
     assert.equal(row.result.info.source,i?'live':'file')
     if(i)assert(row.result.feedback>0&&row.result.events.length===34)
   }
-  await page.waitForSelector('.review-open #dialog[open] .model-view:not([hidden]) canvas')
-  assert.match(await page.$eval('#title',e=>e.textContent),/第 3 把/)
+  await page.waitForSelector('.review-open #reviewDialog[open] .model-view:not([hidden]) canvas')
+  assert.match(await page.$eval('#reviewTitle',e=>e.textContent),/第 3 把/)
   assert.equal(await page.$eval('.model-view',e=>e.dataset.frontSlot),'LF')
   assert.equal(await page.$eval('.model-tabs .mode [aria-pressed=true]',e=>e.innerText),'模型魔方')
   for(const width of [1200,1420,1920]){
     await page.setViewport({width,height:width===1200?720:960})
     await pause(120)
     await page.screenshot({path:'assets/live-dock-'+width+'.png'})
-    for(const sel of ['body','#dialog','.practice','.phase-table','.bottom']){
+    for(const sel of ['body','#reviewDialog','.practice','.phase-table','.bottom']){
       assert(await page.$eval(sel,e=>e.scrollWidth<=e.clientWidth+1),sel+' overflow at '+width)
     }
   }
+  await page.click('.move:last-child')
+  const canvas=await page.$('.model-view canvas')
+  const step=await page.$eval('.model-view',e=>e.dataset.step)
+  for(const button of ['#settings','#usb']){
+    await page.click(button)
+    await page.waitForSelector('#dialog:modal')
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('#dialog:not([open])')
+    assert(await canvas.evaluate(e=>e.isConnected))
+    assert.equal(await page.$eval('.model-view',e=>e.dataset.step),step)
+  }
+  await page.click('#openAnalysis')
+  await page.waitForSelector('#analytics:not([hidden])')
+  assert(await canvas.evaluate(e=>e.isConnected))
+  await page.screenshot({path:'assets/review-analysis.png'})
+  await page.click('#backTimer')
+  await page.click('.chapter')
   await page.click('.model-tabs .mode button:first-child')
   await page.waitForSelector('.screen:not([hidden]) video')
   await page.click('.model-tabs .mode button:nth-child(2)')

@@ -125,7 +125,7 @@ dialog::backdrop{background:#11224254;backdrop-filter:blur(4px)}
 .dialog-head,.pair-top,.actions{justify-content:space-between}
 .dialog-head{padding:20px 26px 10px}
 .dialog-head h2{font-size:19px}
-#content{padding:10px 26px 26px}
+:is(#content,#reviewContent){padding:10px 26px 26px}
 dialog label{display:block;font-size:14px;margin:14px 0 6px}
 dialog select,dialog input:not([type=checkbox]),textarea{width:100%;min-width:0;border:1px solid #bbc9db;border-radius:9px;background:white;padding:10px 12px;font:inherit}
 dialog select{cursor:pointer}
@@ -195,7 +195,7 @@ progress{width:100%;margin:4px 0;height:7px;accent-color:var(--blue)}
   .mode{gap:0}
   #trend{display:none}
   .dialog-head{padding:15px 16px 6px}
-  #content{padding:10px 16px 18px}
+  :is(#content,#reviewContent){padding:10px 16px 18px}
   .qr{grid-template-columns:1fr}
   #qr{width:170px;margin:auto}
 }
@@ -212,7 +212,7 @@ progress{width:100%;margin:4px 0;height:7px;accent-color:var(--blue)}
 dialog.review{width:min(580px,95vw);overscroll-behavior:contain}
 dialog.review.expanded{width:min(1120px,96vw);max-height:95dvh}
 .review .dialog-head{position:sticky;top:0;background:var(--paper);z-index:3;padding:12px 24px 8px}
-.review #content{padding-top:0}
+.review :is(#content,#reviewContent){padding-top:0}
 .record-info{flex-wrap:wrap;gap:10px 16px;font-size:14px}
 .record-info strong{font-weight:600;letter-spacing:-.035em}
 .record-info .badge::after{display:none}
@@ -287,7 +287,7 @@ dialog.review.expanded{width:min(1120px,96vw);max-height:95dvh}
 @media (max-width:900px){
   .expanded .replay{display:flex;flex-direction:column;gap:22px}
   dialog.review.expanded{width:min(644px,96vw)}
-  .review #content{padding:0 16px 20px}
+  .review :is(#content,#reviewContent){padding:0 16px 20px}
   .review .dialog-head{padding:8px 16px}
   .record-info{gap:6px 12px}
   .record-info strong{font-size:24px}
@@ -414,7 +414,7 @@ dialog.camera-sheet{width:min(575px,95vw)}
 .pair-options .mono{overflow-wrap:anywhere}
 .pair-options input{width:100%}
 .pair-options .link{font-size:13px}
-.camera-sheet #content>.note:empty{display:none}
+.camera-sheet :is(#content,#reviewContent)>.note:empty{display:none}
 .quick-cameras{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:20px 0}
 .direct-camera{position:relative;display:grid;text-align:left;gap:4px;border:1px solid #cbd9f7;
   color:var(--blue);border-radius:11px;background:#f6f9ff;padding:13px 29px 13px 14px;min-width:0}
@@ -436,7 +436,7 @@ label.check-field input{width:16px;height:16px;accent-color:var(--blue)}
 .import-options>label:first-child{margin-top:0}
 @media(min-width:840px){
   dialog.import-panel{width:min(970px,95vw)}
-  .import-panel #content{display:grid;grid-template-columns:1.15fr 1fr;gap:28px}
+  .import-panel :is(#content,#reviewContent){display:grid;grid-template-columns:1.15fr 1fr;gap:28px}
   .import-view:not(:has(video:not([hidden]))) .take-file{height:100%}
 }
 @media(max-width:839px){
@@ -456,13 +456,13 @@ label.check-field input{width:16px;height:16px;accent-color:var(--blue)}
 .source-info dd{margin:0;overflow-wrap:anywhere}
 dialog .review-mark{display:inline-block;color:#975819;font:500 12px var(--ui)}
 .dialog-alert{font-size:13px;line-height:1.7;text-align:left;color:#a23e20;margin:10px 0 0}
-#content .actions .primary{margin-left:auto}
-#content button.light,#content button.primary{white-space:nowrap}
+:is(#content,#reviewContent) .actions .primary{margin-left:auto}
+:is(#content,#reviewContent) button.light,:is(#content,#reviewContent) button.primary{white-space:nowrap}
 .local-link{font-size:13px;color:var(--blue);margin:12px 0}
 @media(max-width:1120px){.bar{gap:16px}.bar .tools{gap:7px}.bar .light{padding:6px 9px}.brand small{display:none}.bottom .stats{gap:24px}}
 @media(min-width:801px) and (max-width:940px){.tools .link{margin-right:0}.bar .mode button{padding:5px 9px}.brand{font-size:18px}.bar{padding:0 12px;gap:10px}.stat b{font-size:20px}.bottom .stats{gap:10px}#engineStatus{display:none}.bottom #preview{width:86px}}
 @media(max-width:800px){.bar .tools{width:100%;justify-content:flex-end;gap:10px}.tools #importVideo{margin-right:auto}.brand img{height:28px}.tools .link{font-size:13px}.bar{gap:8px}.bottom .stats{gap:17px}.bottom{min-height:88px}.stage{padding:10px 0}.ledger-foot{justify-content:space-between}}
-@media(max-width:540px){.brand{font-size:17px}.bar .tools{gap:4px}.bar .light{padding:6px 7px;font-size:13px;gap:4px}.bar .tools>button>svg,.bar .tools>button i{width:16px;height:16px}.tools .icon{width:29px}.bottom #engineStatus{display:none}.bottom .stat:last-child{display:none}.bottom #preview{width:96px}.bottom .stats{gap:11px}.bottom .stat b{font-size:19px}.bottom .stat{min-width:50px}.record-info strong{font-size:24px}#content .actions{gap:8px;flex-wrap:wrap}}
+@media(max-width:540px){.brand{font-size:17px}.bar .tools{gap:4px}.bar .light{padding:6px 7px;font-size:13px;gap:4px}.bar .tools>button>svg,.bar .tools>button i{width:16px;height:16px}.tools .icon{width:29px}.bottom #engineStatus{display:none}.bottom .stat:last-child{display:none}.bottom #preview{width:96px}.bottom .stats{gap:11px}.bottom .stat b{font-size:19px}.bottom .stat{min-width:50px}.record-info strong{font-size:24px}:is(#content,#reviewContent) .actions{gap:8px;flex-wrap:wrap}}
 @media(max-width:375px){.tools>button>svg,.tools .light i{display:none}.bar .tools{gap:8px}.brand{gap:6px}.bottom .stats{gap:7px}}
 
 /* 分析页面与计时页面共用成绩栏，保留筛选和当前相机。 */
@@ -586,7 +586,7 @@ dialog .review-mark{display:inline-block;color:#975819;font:500 12px var(--ui)}
     <button id="importVideo" class="link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14v4q0 2 2 2h14q2 0 2-2v-4M12 4v11m-5-5 5 5 5-5"/></svg>导入录像</button>
     <button id="usb" class="light" title="笔记本内置摄像头或 USB 外接相机"><i data-icon="cam"></i>电脑相机<b class="lamp"></b></button>
     
-    <button id="reviewToggle" class="light" aria-controls="dialog" aria-expanded="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M14 4v16"/></svg>复盘</button>
+    <button id="reviewToggle" class="light" aria-controls="reviewDialog" aria-expanded="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M14 4v16"/></svg>复盘</button>
     <button id="settings" class="icon" title="训练设置" aria-label="训练设置"><i data-icon="settings"></i></button>
   </div>
 </header>
@@ -721,7 +721,11 @@ dialog .review-mark{display:inline-block;color:#975819;font:500 12px var(--ui)}
     </div>
   </section>
 </main>
-<div id="reviewGrip" role="separator" aria-controls="dialog" aria-label="调整复盘宽度" aria-orientation="vertical" aria-valuemin="440" title="拖动或按左右方向键调整宽度" tabindex="0" hidden></div>
+<div id="reviewGrip" role="separator" aria-controls="reviewDialog" aria-label="调整复盘宽度" aria-orientation="vertical" aria-valuemin="440" title="拖动或按左右方向键调整宽度" tabindex="0" hidden></div>
+<dialog id="reviewDialog" aria-labelledby="reviewTitle">
+  <div class="dialog-head"><h2 id="reviewTitle"></h2><button id="reviewDismiss" class="icon" aria-label="关闭"><i data-icon="close"></i></button></div>
+  <div id="reviewContent"></div>
+</dialog>
 <dialog id="dialog" aria-labelledby="title">
   <div class="dialog-head"><h2 id="title"></h2><button id="dismiss" class="icon" aria-label="关闭"><i data-icon="close"></i></button></div>
   <div id="content"></div>

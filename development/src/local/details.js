@@ -16,7 +16,7 @@ import {relativePath} from '../adapters/puzzles/333/review/relative.js'
 import {supplement} from '../adapters/puzzles/333/vision/view-evidence.js'
 import {withJob} from '../storage/ledger.js'
 import {reviewDock} from './review-dock.js'
-import {$,el,btn,field,note,row,select,modal,releaseMovie,saveFile} from './ui.js'
+import {$,el,btn,field,note,row,select,reviewWindow,releaseMovie,saveFile} from './ui.js'
 
 export const active=r=>['pending','queued','working'].includes(r.analysis)
 export function badge(r){
@@ -130,23 +130,23 @@ export class Details {
     this.url=null
   }
   async sample(kind='Cross'){
-    const rev=modal.revision
+    const rev=reviewWindow.revision
     // 只用于演示播放控件，不写入成绩，也不会交给视觉线程。
     const seq="D' R U R' L' U' L R' U R L U L'".split(' ').slice(0,13-3*['Cross','XC','XXC','XXXC'].indexOf(kind))
     const list=seq.concat("F R U R' U' F' R U R' U' R' F R2 U' R' U' R U R' F' U'".split(' '))
     const inverse=list.slice().reverse().map(m=>m.endsWith("'")?m[0]:m.endsWith('2')?m:m+"'").join(' ')
     const initial=physics.fromScramble(inverse), events=list.map((move,i)=>({move,ms:i*290+680}))
     const duration=events.at(-1).ms+420,phases=await analyze(initial,events,duration,'D')
-    if(rev!==modal.revision||!this.canOpen())return
+    if(rev!==reviewWindow.revision||!this.canOpen())return
     await this.draw({scramble:inverse,initial,analysis:'ready',demo:true,tps:phases.tps,duration_ms:duration,
       result:{ok:true,phases,events,final:solved}},null)
   }
   // 停表到成绩入库之间仍有录像尾段。预先记下目标，旧把的异步更新不能覆盖新选择。
   reserve(id){
-    return this.request={id,revision:modal.revision}
+    return this.request={id,revision:reviewWindow.revision}
   }
   get targetId(){
-    return this.request?.revision===modal.revision?this.request.id:this.id
+    return this.request?.revision===reviewWindow.revision?this.request.id:this.id
   }
   async show(id){
     if(!this.canOpen())return
@@ -155,7 +155,7 @@ export class Details {
     // 旧片在打开时检查，不改写原成绩或录像。
     if(blob&&record?.camera&&!record.imported&&!record.videoHealth)
       record.videoHealth=await videoHealth(blob,((record.inspection_ms||0)+record.duration_ms)/1000)
-    if(!record||request!==this.request||request.revision!==modal.revision||!this.canOpen())return
+    if(!record||request!==this.request||request.revision!==reviewWindow.revision||!this.canOpen())return
     if(this.inFlight.has(id)&&record.analysis==='none')record.analysis='pending'
     await this.draw(record,blob)
   }
@@ -178,7 +178,7 @@ export class Details {
         return this.store.addPose(record,trace,side)
       },()=>{throw Error('另一个窗口正在处理本把')})
       await this.refresh()
-      if(this.id===id&&modal.active){
+      if(this.id===id&&reviewWindow.active){
         const pos=this.cleanup?.position()
         await this.draw(saved,blob,pos?{...pos,cursor:undefined}:null)
       }
@@ -192,8 +192,8 @@ export class Details {
     const id=record.record_id,demo=record.demo
     const blind=record.mode==='blind',native=classic(record)
     const title=!native?'第 '+record.num+' 把 · '+puzzleOf(record).label+' 复盘':blind?(demo?'盲拧复盘 · 示例':'第 '+record.num+' 把 · 盲拧复盘'):demo?'模型复盘 · 示例':'第 '+record.num+' 把 · 复盘'
-    const classes='review'+(blind?' bld-review':'')+(demo?'':' dockable')
-    const content=modal.show(title,classes,()=>this.close())
+    const classes='review'+(blind?' bld-review':'')+(demo&&!reviewDock.open?'':' dockable')
+    const content=reviewWindow.show(title,classes,()=>this.close())
     if(id)reviewDock.select(id)
     this.id=id;this.latest=record
     this.poseProgress=null
@@ -235,9 +235,9 @@ export class Details {
           const saved=await this.store.update(id,patch)
           if(!saved||this.latest!==record)return
           const pos=this.cleanup?.position()
-          const scroll=$('dialog').scrollTop
+          const scroll=$('reviewDialog').scrollTop
           await this.draw({...record,...patch},blob,pos?{...pos,cursor:undefined}:null)
-          $('dialog').scrollTop=scroll
+          $('reviewDialog').scrollTop=scroll
         },
         refreshLabels:()=>{if(this.latest===record)this.cleanup?.relabel()},
         measure:canMeasure?(button,side)=>this.measure(record,blob,button,side):null
@@ -274,10 +274,10 @@ export class Details {
       this.progressUI(this.progress.get(id))
     }
     if(!native){
-      if(blob)$('dialog').classList.add('expanded')
+      if(blob)$('reviewDialog').classList.add('expanded')
       this.cleanup=projectReview(content,record,this.url,this,active(record))
     }else if(blob||events.length){
-      $('dialog').classList.add('expanded')
+      $('reviewDialog').classList.add('expanded')
       const main=el('div','replay'),left=el('div','watch'),right=el('div','split')
       main.append(left,right);content.append(main)
       const segment=async bottom=>{
@@ -318,7 +318,7 @@ export class Details {
           await this.refresh()
           if(patch.manualStop&&blob&&!current.result?.ok&&row.initial){
             await this.retry(row,blob,row.options||{model:'A',locator:'auto',roi:null})
-          }else if(this.id===id&&modal.active)await this.show(id)
+          }else if(this.id===id&&reviewWindow.active)await this.show(id)
         }finally{manual.disabled=false}
       },'light')
       manual.id='manualStop'
@@ -351,7 +351,8 @@ export class Details {
     },'link'))
     tools.append(btn('删除本把',async()=>{
       if(!confirm('删除这把成绩、录像和复盘？此操作无法撤销。'))return
-      await this.store.remove(id);modal.close();await this.refresh()
+      await this.store.remove(id)
+      await this.refresh()
     },'link remove'))
     content.append(tools)
   }

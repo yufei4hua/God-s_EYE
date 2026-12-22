@@ -7,7 +7,7 @@ const target=process.env.GE_HTML||'dist/GodsEYE-community.html'
 await run(target,async(page,browser)=>{
   page.setDefaultTimeout(7500)
   const wait=sel=>page.waitForSelector(sel,{visible:true})
-  const close=async()=>{await page.keyboard.press('Escape');await page.waitForSelector('#dialog:not([open])')}
+  const close=async()=>{if(await page.$('dialog:modal'))await page.keyboard.press('Escape');else await page.click('#reviewDismiss');await page.waitForSelector('dialog:modal',{hidden:true})}
   const clickName=async label=>assert(await page.evaluate(label=>{
     const button=[...document.querySelectorAll('button')].find(b=>b.offsetWidth&&b.innerText.trim()===label)
     if(!button)return false

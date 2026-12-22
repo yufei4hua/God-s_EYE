@@ -1,4 +1,4 @@
-import {el,btn,field,note,row,modal} from './ui.js'
+import {el,btn,field,note,row,reviewWindow} from './ui.js'
 import {puzzleOf,decoderFor} from '../core/projects.js'
 import {fromText} from '../core/replay.js'
 import {withJob} from '../storage/ledger.js'
@@ -78,7 +78,7 @@ export function projectReview(content,record,url,owner,busy){
           await owner.store.update(id,{analysis:'ready',result:value})
         },()=>{throw Error('另一个窗口正在处理本把')})
         await owner.refresh()
-        if(owner.id===id&&modal.active)await owner.show(id)
+        if(owner.id===id&&reviewWindow.active)await owner.show(id)
       }catch(e){status.textContent=e.message}
       finally{save.disabled=false}
     },'primary')

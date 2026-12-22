@@ -3,7 +3,7 @@ import {$, el, icon, icons} from '../station/art.js'
 export {$,el,icon,icons}
 export const toast=message=>{
   clearTimeout(toast.timer)
-  const owner=$('dialog')?.matches(':modal')?$('dialog'):document.body
+  const owner=document.querySelector('dialog:modal')||document.body
   if($('toast').parentNode!==owner)owner.append($('toast'))
   $('toast').textContent=message
   $('toast').hidden=false
@@ -54,42 +54,49 @@ export function saveFile(blob,name){
   link.href=url;link.download=name;link.click()
   setTimeout(()=>URL.revokeObjectURL(url),30000)
 }
-export const modal={
-  get active(){return $('dialog').open},
-  get blocking(){return !!document.querySelector('dialog:modal')||!!document.fullscreenElement},
-  revision:0,
-  cleanup:null,
+// 弹窗和复盘各自持有 DOM、清理回调和异步请求版本，弹窗关闭不重建复盘。
+class Dialog {
+  constructor(id,title,content,dismiss,dockable=false){
+    Object.assign(this,{id,title,content,dismiss,dockable})
+    this.revision=0
+  }
+  get element(){return $(this.id)}
+  get active(){return this.element.open}
+  get blocking(){return !!document.querySelector('dialog:modal')||!!document.fullscreenElement}
   show(title,kind='',cleanup=null){
     this.revision++
     this.cleanup?.()
     this.cleanup=cleanup
-    const d=$('dialog')
-    const dock=kind.includes('dockable')&&reviewDock.available
-    if(d.open&&dock!==reviewDock.open)d.close()
-    reviewDock.setOpen(dock)
-    d.className=kind;$('title').textContent=title
-    $('content').replaceChildren()
+    const d=this.element
+    const dock=this.dockable&&kind.includes('dockable')&&reviewDock.available
+    if(this.dockable){
+      if(d.open&&dock!==reviewDock.open)d.close()
+      reviewDock.setOpen(dock)
+    }
+    d.className=kind;$(this.title).textContent=title
+    $(this.content).replaceChildren()
     d.scrollTop=0
-    // 侧栏用非模态显示，避免自动聚焦按钮截走下一把的空格。
     if(dock)d.open=true
     else if(!d.open)d.showModal()
-    return $('content')
-  },
+    return $(this.content)
+  }
   close(){
     this.revision++
-    const d=$('dialog')
     this.cleanup?.()
     this.cleanup=null
-    reviewDock.setOpen(false)
-    d.close();$('content').replaceChildren()
+    if(this.dockable)reviewDock.setOpen(false)
+    this.element.close();$(this.content).replaceChildren()
     document.activeElement?.blur()
-  },
+  }
   bind(){
-    $('dismiss').onclick=()=>this.close()
-    $('dialog').oncancel=e=>{e.preventDefault();this.close()}
-    $('dialog').onclick=e=>{
-      const box=e.currentTarget.getBoundingClientRect()
-      if(e.target===e.currentTarget&&(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom))this.close()
+    $(this.dismiss).onclick=()=>this.close()
+    this.element.oncancel=e=>{e.preventDefault();this.close()}
+    this.element.onclick=e=>{
+      if(!this.element.matches(':modal'))return
+      const box=this.element.getBoundingClientRect()
+      if(e.target===this.element&&(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom))this.close()
     }
   }
 }
+export const modal=new Dialog('dialog','title','content','dismiss')
+export const reviewWindow=new Dialog('reviewDialog','reviewTitle','reviewContent','reviewDismiss',true)

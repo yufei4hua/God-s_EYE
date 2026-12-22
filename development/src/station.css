@@ -71,13 +71,13 @@ body:not([data-puzzle="333"]) :is(.stage-analysis,.analysis-help p:nth-last-chil
 .review-open .stat b{font-size:clamp(17px,3.8cqw,26px)}
 .review-open #preview{width:clamp(80px,19cqw,145px);flex:none}
 .review-open #digits{height:min(22vh,32cqw)}
-.review-open #dialog{
+.review-open #reviewDialog{
   position:fixed;inset:72px 0 0 auto;margin:0;width:var(--review-width);height:auto;max-height:none;max-width:none;
   border-radius:0;border-left:1px solid var(--line);box-shadow:none;overflow:auto;container-type:inline-size
 }
-.review-open #dialog .dialog-head{padding:10px 18px 8px;border-bottom:1px solid var(--line)}
-.review-open #title{font-size:17px}
-.review-open #content{padding:12px 18px 26px}
+.review-open #reviewDialog .dialog-head{padding:10px 18px 8px;border-bottom:1px solid var(--line)}
+.review-open #reviewTitle{font-size:17px}
+.review-open #reviewContent{padding:12px 18px 26px}
 .review-open .review-scramble span{font-size:13px}
 .review-open .record-info{gap:6px 12px}
 .review-open .record-info strong{font-size:24px}
@@ -90,7 +90,7 @@ body:not([data-puzzle="333"]) :is(.stage-analysis,.analysis-help p:nth-last-chil
 .review-open .view-controls label{margin:0}
 .review-open .view-controls{gap:6px 10px;margin-bottom:10px;padding-bottom:9px}
 .review-open .view-controls :is(select,.mode button){font-size:12px;padding:5px 7px}
-.review-open #dialog[inert]{opacity:.48}
+.review-open #reviewDialog[inert]{opacity:.48}
 #reviewGrip{position:fixed;inset:72px calc(var(--review-width) - 5px) 0 auto;width:11px;cursor:col-resize;touch-action:none;z-index:5;display:grid;place-items:center}
 #reviewGrip:before{content:"";width:5px;height:56px;background:#b8c5db;border-radius:4px}
 #reviewGrip:is(:hover,:active,:focus-visible):before{background:var(--blue)}
@@ -104,3 +104,11 @@ body:not([data-puzzle="333"]) :is(.stage-analysis,.analysis-help p:nth-last-chil
   .review-open .stats{gap:10px}
   .review-open #trend{width:16%}
 }
+
+.review-open .analysis-wrap{padding:22px clamp(14px,1.5vw,28px)}
+.review-open .analysis-tools{gap:8px;flex-wrap:wrap}
+.review-open .analysis-head{gap:10px}
+.review-open .analysis-head h2{font-size:20px}
+.review-open .window-size{flex-wrap:wrap}
+.review-open #analytics .mode button{padding-inline:7px;min-width:32px}
+.review-open .analysis-help summary{max-width:100%}

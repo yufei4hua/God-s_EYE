@@ -299,7 +299,8 @@ export function player(box,side,row,media,warn,segment,resume,relative=null){
     }else startPlayback()
   }
   function onKey(e){
-    if(e.defaultPrevented||box.closest('[inert]')||e.target.closest('[role=separator]'))return;
+    if(e.defaultPrevented||box.closest('[inert]')||e.target.closest('[role=separator],#analytics'))return;
+    if(document.querySelector('dialog:modal')&&!box.closest('dialog:modal'))return;
     if(e.altKey||e.metaKey||e.ctrlKey||e.target.closest('input,select,textarea'))return;
     if(['ArrowRight','ArrowLeft'].includes(e.code)){
       e.preventDefault();step(e.code==='ArrowRight'?1:-1);

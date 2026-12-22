@@ -255,7 +255,7 @@ dialog.export-dialog{width:min(552px,94vw);max-height:94dvh;padding:19px 23px 21
  .replay-actions{gap:6px}
  .replay-actions svg{display:none}
  .replay-actions button{font-size:12px;padding:5px 8px;min-height:31px}
- .replay-actions+#dismiss{width:28px;height:31px}
+ .replay-actions+#reviewDismiss{width:28px;height:31px}
  .review.bld-review .dialog-head:has(.replay-actions) .replay-actions{order:3;width:100%;margin:0}
  .review.bld-review .replay-actions button{flex:1}
  dialog.export-dialog{padding:13px 15px 16px}

@@ -17,14 +17,14 @@ import {analysisPage} from '../station/analytics.js'
 import {filtered,eligible} from '../station/trends.js'
 import {Inspection,ScrambleProgress} from '../adapters/puzzles/333/vision/inspect.js'
 import {checkText} from '../adapters/puzzles/333/vision/check.js'
-import {$,el,icons,modal,toast} from './ui.js'
+import {$,el,icons,modal,reviewWindow,toast} from './ui.js'
 
 import {blindSetup} from '../adapters/puzzles/333/blind/bld-setup.js'
 import {defaultScheme,validScheme,codeTitle,sticker,labelAt,planName} from '../adapters/puzzles/333/blind/bld-cube.js'
 import {example} from '../adapters/puzzles/333/blind/bld-examples.js'
 import {finishBlind} from '../adapters/puzzles/333/blind/bld-finish.js'
 async function station(){
-  modal.bind();icons()
+  modal.bind();reviewWindow.bind();icons()
   const store=await new Ledger().open().catch(()=>new SessionLedger())
   if(store.temporary){
     $('diskLabel').classList.add('temporary')
@@ -168,8 +168,22 @@ async function station(){
   function paint(){
     const filter=$('filter').value
     const group=records.filter(r=>groupKey(r)===currentGroup.id)
-    $('reviewToggle').hidden=!group.length
-    if(reviewDock.open&&!group.some(r=>r.record_id===detail.id))modal.close()
+    $('reviewToggle').hidden=!group.length&&!reviewDock.open
+    if(reviewWindow.active&&!detail.latest?.demo&&(!detail.id||!group.some(r=>r.record_id===detail.id))){
+      // 按原来的时间顺序找前一把，已是最早记录时回到最近一把。
+      const prior=detail.latest
+      const next=group.find(r=>r.stopped_at<prior?.stopped_at||
+        r.stopped_at===prior?.stopped_at&&r.num<prior.num)||group[0]
+      if(detail.id&&detail.id===lastId){
+        lastId=next?.record_id
+        timer.last=next?.duration_ms||0
+      }
+      if(next)detail.show(next.record_id).catch(e=>toast(e.message))
+      else if(reviewDock.open&&detail.id){
+        reviewDock.select(null)
+        reviewWindow.show('复盘','review dockable').append(el('p','note','本组暂无成绩。完成下一把后，复盘会显示在这里。'))
+      }else if(!reviewDock.open)reviewWindow.close()
+    }
     const shown=filtered(group,filter)
     const valid=shown.filter(eligible)
     analysis.refresh(shown)
@@ -227,7 +241,6 @@ async function station(){
         currentGroup=groups.find(g=>samePractice(g,currentGroup))||
           groups.find(g=>g.mode===mode&&classic(g))||groups[0]
         mode=currentGroup.mode
-        if(detail.id&&modal.active&&!records.some(r=>r.record_id===detail.id))modal.close()
         bindPractice()
         return
       }
@@ -239,7 +252,7 @@ async function station(){
   async function changed(id,notify=true){
     if(notify)channel?.postMessage(id)
     await refresh()
-    if(detail.targetId===id&&modal.active&&detail.canOpen())await detail.show(id)
+    if(detail.targetId===id&&reviewWindow.active&&detail.canOpen())await detail.show(id)
   }
   const savingMedia=new Set()
   async function saveMedia(id,...args){
@@ -292,7 +305,7 @@ async function station(){
     if(await store.addReview(id,jobStarted,review)){
       channel?.postMessage(id)
       await refresh()
-      if(detail.id===id&&detail.latest?.jobStarted===jobStarted&&modal.active)detail.showReview(review)
+      if(detail.id===id&&detail.latest?.jobStarted===jobStarted&&reviewWindow.active)detail.showReview(review)
     }
   }
   async function compute(record,file,live,options,again){
@@ -449,10 +462,10 @@ async function station(){
     document.body.classList.toggle('armed',timer.armed)
     if(timer.phase!=='inspection')document.body.classList.remove('ending')
     for(const b of document.querySelectorAll('.bar button,.scramble button,.ledger button,.smart-bar button,#preview,#engineStatus,#trend'))b.disabled=!idle
-    $('dialog').inert=$('reviewGrip').inert=!idle
+    $('reviewDialog').inert=$('reviewGrip').inert=!idle
     if(!idle&&reviewDock.open){
       detail.cleanup?.pause?.()
-      $('dialog').querySelector('video')?.pause()
+      $('reviewDialog').querySelector('video')?.pause()
     }
     if(mode==='smart')smartStatus()
     $('filter').disabled=!idle
@@ -489,8 +502,8 @@ async function station(){
       if(visual(record))run(record,recording.file,recording.live,recording.opts).catch(e=>toast(e.message))
     }else channel?.postMessage(id)
     await refresh()
-    if(lastId===id&&payload.review===detail.request&&payload.review?.revision===modal.revision&&
-      reviewDock.available&&!modal.blocking&&!exporting.active)
+    if(lastId===id&&payload.review===detail.request&&payload.review?.revision===reviewWindow.revision&&
+      reviewDock.available&&!exporting.active)
       detail.show(id).catch(e=>toast(e.message))
   }
   const timer=new Timer({
@@ -574,14 +587,13 @@ async function station(){
       if(analysis.visible){e.preventDefault();analysis.show(false);return}
       if(timer.phase==='inspection'){
         e.preventDefault();timer.cancel();pressed=null;display()
-        if(reviewDock.open&&active(detail.latest))detail.show(detail.targetId).catch(e=>toast(e.message))
+        if(reviewDock.open&&detail.latest&&active(detail.latest))detail.show(detail.targetId).catch(e=>toast(e.message))
       }
-      else if(reviewDock.open)modal.close()
       return
     }
     if(!keyboard(e)||exporting.active)return
     if(e.target.closest('button')&&e.target.matches(':focus-visible')&&timer.phase==='idle'&&
-      !e.target.closest('.review-open #dialog,.review-open .score'))return
+      !e.target.closest('.review-open #reviewDialog,.review-open .score'))return
     e.preventDefault()
     if(!e.repeat)down('Space',e.timeStamp)
   })
@@ -607,14 +619,13 @@ async function station(){
     openReview:id=>detail.show(id).catch(e=>toast(e.message))
   })
   reviewDock.bind(()=>{
-    if(reviewDock.open)return modal.close()
+    if(reviewDock.open)return reviewWindow.close()
     const group=records.filter(r=>groupKey(r)===currentGroup.id)
     const record=group.find(r=>r.record_id===reviewDock.selected)||group[0]
     if(record)detail.show(record.record_id).catch(e=>toast(e.message))
   })
   $('openAnalysis').onclick=$('trend').onclick=()=>{
     if(timer.phase!=='idle'||pressed||timer.armed||modal.blocking)return
-    if(reviewDock.open)modal.close()
     analysis.show(!analysis.visible)
     if(analysis.visible)paint()
   }

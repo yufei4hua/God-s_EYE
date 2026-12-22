@@ -10,7 +10,7 @@ async function clipboard(text){
   const area=el('textarea','copy-recovery')
   area.setAttribute('aria-label','打乱和分段复盘')
   area.readOnly=true;area.value=text
-  $('content').prepend(area)
+  $('reviewContent').prepend(area)
   area.focus({preventScroll:true});area.select()
   let done=false
   try{done=document.execCommand('copy')}catch{}
@@ -61,7 +61,7 @@ function videoPanel(row,config,relative){
   pane.append(canvas,slider)
   const fields=el('div','export-fields')
   const preview=exportRenderer(canvas.width)
-  let plan,job=null,closed=false,format='mp4',shadow=$('dialog').querySelector('.model-switch')?.getAttribute('aria-pressed')==='true'
+  let plan,job=null,closed=false,format='mp4',shadow=$('reviewDialog').querySelector('.model-switch')?.getAttribute('aria-pressed')==='true'
   let ready=null
   const current=position(row.cameraSide||config.cameraSide)
   const views=new Map()
@@ -198,6 +198,6 @@ export function exportActions(row,cfg,relative,player){
   },'primary')
   movie.id='exportModel';movie.append(icon('download'),el('span','','导出动画'))
   menu.append(copy,movie)
-  $('dismiss').before(menu)
+  $('reviewDismiss').before(menu)
   return ()=>{clearTimeout(reset);dismiss?.();menu.remove()}
 }
