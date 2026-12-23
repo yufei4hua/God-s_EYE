@@ -8,6 +8,7 @@ import physics from '../../../../vendor/min2phase.js';
 import {modelPage} from './model-page.js';
 import {replayTimes} from './model-state.js';
 import {caseLinks} from './compare.js'
+import {phaseChart} from './phase-chart.js'
 import {timeScale} from './time-scale.js'
 
 const faces={U:'白',R:'红',F:'绿',D:'黄',L:'橙',B:'蓝'};
@@ -161,8 +162,11 @@ export function player(box,side,row,media,warn,segment,resume,relative=null){
   });
   const chapters=blind?blind.data.chapters:phases?.chapters||[]
   const chaptersUI=blind?blindPanel(side,blind,seek,markGroup):[]
-  let links
+  // 用原片时钟与起表时钟之差定位，兼容无原片回放和起表前的必要转动。
+  const zero=recorded.length&&Number.isFinite(events[lead]?.ms)?recorded[0]-events[lead].ms/1000:start
+  let links,chart
   if(!blind&&chapters.length){
+    side.parentElement.classList.add('cfop-replay')
     links=caseLinks(row,media,{events,states,times,phases,total:timeline.total},stop)
     const title=el('div','review-row');
     title.append(el('h3','',phases.ambiguous?'底色待确认':'CFOP 分段'));
@@ -179,7 +183,8 @@ export function player(box,side,row,media,warn,segment,resume,relative=null){
       const tr=body.insertRow()
       tr.className='phase-row'
       const b=button(null,'chapter',()=>seek(ch.start))
-      b.append(el('span','chapter-title',phaseLabel(ch)))
+      b.append(el('span','chapter-title',ch.name))
+      if(ch.slot)b.append(el('span','chapter-slot',ch.slot))
       if(ch.tag||ch.note)b.append(el('small',ch.tag?'tech':'',ch.tag||ch.note))
       b.title=ch.moves||ch.note
       tr.insertCell().append(links.wrap(ch,b))
@@ -205,8 +210,12 @@ export function player(box,side,row,media,warn,segment,resume,relative=null){
       el('td','',seconds(phases.executionMs)),el('td','',phases.htm),
       el('td','',number(phases.executionTps)),el('td','',seconds(phases.spanMs)))
     const estimate=row.mode==='smart'&&!row.imported?'按 40 毫秒估算首步用时。':'动作起点按前一帧估算，同帧多步均分。'
-    side.append(table,el('p','note','单位为秒。首段停滞从起表算起，小计含停滞。表内 TPS 只计执行时间。'),
-      el('p','note',estimate+'点击阶段可跳转。'))
+    chart=phaseChart(side,table,row,ms=>seek(null,zero+ms/1000))
+    if(chart){
+      head.cells[2].append(el('span','phase-unit',' / s'))
+      side.append(el('p','note','点击阶段或拖动手速带可跳转。小计含停滞，TPS 按执行时间计算。'))
+      head.cells[2].title=estimate
+    }else side.append(el('p','note',estimate+'点击阶段可跳转。'))
     if(phases.spanMs>row.duration_ms+.5)side.append(el('p','note','分段合计覆盖完整手序，成绩仍以起停表为准。'))
   }
   function markGroup(ch){
@@ -233,6 +242,7 @@ export function player(box,side,row,media,warn,segment,resume,relative=null){
   function tick(t,force){
     now=Math.max(0,Math.min(total,t));
     progress.value=now;
+    chart?.tick((now-zero)*1000)
     const poseStep=model?.tick(now,force??(timing()?undefined:cursor));
     counter.textContent=clock(now*1000,2)+' / '+clock(total*1000,2);
     if(force!=null)render(force);
@@ -316,7 +326,7 @@ export function player(box,side,row,media,warn,segment,resume,relative=null){
   // 初始静帧按选手实际持方显示，仍可回退逐步查看起手调整。
   tick(resume?.now??origin,resume?restored??(lead&&resume.now<=origin+.00001?lead:undefined):lead);
   const cleanup=()=>{
-    closed=true;stop();unscale();links?.close();model?.close();
+    closed=true;stop();unscale();links?.close();chart?.close();model?.close();
     window.removeEventListener('keydown',onKey);
     if(video){video.removeAttribute('src');video.load();}
   };

@@ -46,6 +46,24 @@ await run('GodsEye-Wired-Blind.html',async page=>{
   assert.equal(await page.$eval('.phase-table tfoot td:last-child',e=>e.textContent),'13.630')
   await page.$eval('.phase-table',t=>t.scrollIntoView({block:'center'}))
   await page.screenshot({path:'assets/inspection-history.png'})
+  await page.setViewport({width:1920,height:1080})
+  await page.waitForFunction(()=>document.querySelector('.phase-hit')?.clientHeight>100)
+  await page.$eval('.cfop-replay',t=>t.scrollIntoView({block:'center'}))
+  await (await page.$('#reviewDialog')).screenshot({path:'assets/cfop-dock.png'})
+  const grip=await (await page.$('#reviewGrip')).boundingBox()
+  await page.mouse.move(grip.x+5,grip.y+120)
+  await page.mouse.down()
+  for(const delta of [290,-220]){
+    await page.mouse.move(grip.x+5+delta,grip.y+120,{steps:5})
+    await page.waitForFunction(stacked=>{
+      const watch=document.querySelector('.watch').getBoundingClientRect()
+      const split=document.querySelector('.split').getBoundingClientRect()
+      const height=selector=>document.querySelector(selector).getBoundingClientRect().height
+      return (stacked?split.top>=watch.bottom:Math.abs(watch.width/(watch.width+split.width)-.4)<.005)
+        &&Math.abs(height('.phase-hit')+8-height('.phase-table tbody'))<1
+    },{timeout:3000},delta>0)
+  }
+  await page.mouse.up()
   const saved=await record(null)
   assert.equal(saved.result.phases.spanMs,18223)
   assert.equal(saved.result.events.length,62)

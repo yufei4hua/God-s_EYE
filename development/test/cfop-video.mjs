@@ -78,5 +78,16 @@ await run('render.html',async page=>{
   assert(l[0]>155&&l[1]<100&&l[2]<100)
   assert(f[0]<90&&f[1]>110&&f[1]>f[2])
   await page.screenshot({path:'assets/cfop-video.png'})
+  // 手速带的零点为起表时刻，原片还包含观察期。
+  await page.click('.model-tabs .mode button:first-child')
+  const hit=await page.waitForSelector('.phase-hit',{visible:true})
+  await hit.scrollIntoView()
+  const b=await hit.boundingBox()
+  await page.mouse.click(b.x+12,b.y+b.height/2)
+  const expected=row.sync.start+row.duration_ms/2000
+  for(const [selector,prop] of [['.watch .seek','value'],['.watch video','currentTime']]){
+    const t=await page.$eval(selector,(el,key)=>Number(el[key]),prop)
+    assert(Math.abs(t-expected)<.05,selector+' '+t+' vs '+expected)
+  }
   console.log('PASS 25 FPS import, model, solver, recording and pre-start moves')
 })

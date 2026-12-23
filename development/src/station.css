@@ -112,3 +112,104 @@ body:not([data-puzzle="333"]) :is(.stage-analysis,.analysis-help p:nth-last-chil
 .review-open .window-size{flex-wrap:wrap}
 .review-open #analytics .mode button{padding-inline:7px;min-width:32px}
 .review-open .analysis-help summary{max-width:100%}
+
+/* CFOP 面板按复盘可用宽度适配。模型与分段并排时分别占 40% 和 60%。 */
+.expanded .replay.cfop-replay{grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:18px;align-items:start}
+.cfop-replay .split{width:100%;container:phases / inline-size}
+.cfop-replay .watch{width:100%}
+.cfop-replay .watch:not(:fullscreen) :is(.player-bar,.model-tabs){gap:5px;flex-wrap:wrap}
+.cfop-replay .watch:not(:fullscreen) .player-bar .icon{width:27px;height:28px;padding:5px}
+.cfop-replay .watch:not(:fullscreen) .player-bar :is(.counter,.link,select){font-size:12px}
+@media(min-width:901px) and (min-height:730px){
+  .cfop-replay .watch:not(:fullscreen){position:sticky;top:66px}
+}
+@container (max-width:825px){
+  .review-open .replay.cfop-replay{grid-template-columns:minmax(0,1fr)}
+  .review-open .cfop-replay .watch:not(:fullscreen){position:static}
+}
+.cfop-replay .phase-panel{
+  border:1px solid #e0e6ef;border-radius:15px;background:#fff;box-shadow:0 3px 12px #20305006;
+  padding:clamp(9px,1vw,17px);font-variant-numeric:tabular-nums;color:#23344e
+}
+.phase-panel>.review-row{margin-bottom:0}
+.phase-panel>.review-row h3{font-size:18px;letter-spacing:-.3px}
+.phase-panel>.review-row select{border-radius:8px;font-size:13px;color:#516078;padding:6px 9px}
+.phase-summary{display:grid;grid-template-columns:repeat(4,1fr);margin:18px 0 10px}
+.phase-summary div{padding-left:clamp(6px,2.7cqw,20px);border-left:1px solid #e6ebf2;line-height:1.28}
+.phase-summary div:first-child{border:0;padding-left:4px}
+.phase-summary span{font-size:12px;color:#728198}
+.phase-summary strong{display:block;font-size:clamp(16px,4cqw,24px);margin-top:4px;letter-spacing:-.6px}
+.phase-summary div:first-child strong{color:#3265c6}
+.phase-summary div:nth-child(3) strong{color:#cd696e}
+.phase-layout{display:grid;grid-template-columns:minmax(0,56fr) minmax(0,44fr)}
+.phase-plot{position:relative;min-width:0}
+.phase-plot svg{display:block;position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.phase-plot text{font-family:inherit;font-variant-numeric:tabular-nums}
+.phase-hit{position:absolute;right:0;cursor:crosshair;touch-action:none;user-select:none;outline-offset:2px}
+.phase-hit:focus-visible{outline:2px solid #3265c6;border-radius:2px}
+.phase-tooltip{display:grid;position:absolute;z-index:2;min-width:116px;white-space:nowrap;pointer-events:none;
+  font-size:12px;line-height:1.65;padding:9px 13px;border-radius:9px;color:white;background:#202d43;box-shadow:0 4px 15px #17233325}
+.phase-tooltip strong{font-size:16px}
+.phase-tooltip span:last-child{color:#c6d6ef}
+.phase-panel .phase-table{table-layout:fixed;font-size:clamp(12px,2.55cqw,15px);color:#354763}
+.phase-panel .phase-table :is(td,th){padding:4px clamp(2px,.7cqw,5px);line-height:1.35}
+.phase-panel .phase-table thead th{height:36px;font-size:clamp(11px,2.25cqw,13px);color:#687a94}
+.phase-panel .phase-table thead th:first-child{width:30%;padding-left:5px}
+.phase-panel .phase-table thead th:nth-child(3){width:18%}
+.phase-panel .phase-table thead th:nth-child(4){width:13%}
+.phase-panel .phase-table thead th:nth-child(5){width:18%}
+.phase-panel .phase-table thead th:nth-child(6){width:21%}
+/* 停滞改由时间轴标注，表格中保留供读屏使用的数值。 */
+.phase-panel .phase-table :is(td,th):nth-child(2){position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;padding:0;border:0}
+.phase-panel .phase-table :is(td,th):nth-child(5){padding-right:clamp(5px,1.3cqw,10px);font-weight:600}
+.phase-panel .phase-table tbody td{height:clamp(43px,9.3cqw,65px);border-color:#e5eaf2}
+.phase-panel .phase-table td:first-child{padding-left:0}
+.phase-panel .phase-table .chapter{position:relative;padding-left:clamp(7px,1.9cqw,13px);color:#26364d}
+.phase-panel .chapter:before{
+  content:'';position:absolute;left:1px;top:50%;height:19px;width:3px;transform:translateY(-50%);background:var(--stage);border-radius:3px
+}
+.phase-panel .chapter.current{color:#245ac4}
+.phase-panel .phase-table .chapter-title{font-weight:650;white-space:nowrap}
+.phase-table .chapter-slot{display:inline-block;margin-left:.5em;color:#6b7c95;font-weight:450;font-size:.88em}
+@container phases (max-width:520px){
+  .phase-panel .chapter-slot{display:block;margin-left:0}
+}
+.phase-panel .chapter small{line-height:1.25;color:#78879c;margin-top:3px;overflow-wrap:anywhere;font-size:clamp(10px,2cqw,12px)}
+.phase-panel .chapter small.tech{color:var(--mint)}
+.phase-panel .phase-row.empty-stage td:not(.phase-subtotal),.phase-panel .empty-stage .chapter{color:#8996aa}
+.phase-panel .phase-row:has(.current) td:not(.phase-subtotal){background:#f0f5ff;color:inherit}
+.phase-panel .phase-table td.phase-subtotal{border-left:0;padding:4px 0;text-align:center}
+.phase-panel .phase-subtotal strong{font-size:inherit;margin-bottom:5px}
+.phase-panel .phase-subtotal[data-group=CF]{background:#edf3ff;color:#3264bd}
+.phase-panel .phase-subtotal[data-group=OP]{background:#e5f7f1;color:#13816e}
+.phase-panel .phase-table tfoot :is(td,th){height:43px;border-top:1.5px solid #d5dfec}
+.phase-panel .phase-table tfoot td:last-child{color:#3265c6;text-align:center;padding:0}
+.phase-breakdown{display:flex;justify-content:space-between;align-items:center;gap:4px;padding-top:12px;
+  border-top:1px solid #e4e9f1;font-size:12px;color:#687a94}
+.phase-breakdown span:before{content:'';display:inline-block;width:7px;height:7px;margin:0 6px 1px 0;border-radius:100%}
+.phase-bar{height:7px;display:flex;overflow:hidden;border-radius:4px;margin:10px 0 12px}
+.phase-bar span:first-child,.phase-breakdown span:first-child:before{background:#598ce0}
+.phase-bar span:nth-child(2),.phase-breakdown span:nth-child(2):before{background:#ebb0b3}
+.phase-bar span:last-child,.phase-breakdown span:last-child:before{background:#c9d4e0}
+.phase-panel>.note{font-size:12px;margin:4px 0 0;color:#728198;line-height:1.6}
+@container phases (max-width:480px){
+  .phase-layout{grid-template-columns:minmax(0,58fr) minmax(0,42fr)}
+  .phase-panel .phase-table :is(td,th){padding-inline:1px}
+  .phase-panel .phase-table thead th:first-child{width:27%}
+  .phase-panel .phase-table thead th:nth-child(3){width:20%}
+  .phase-panel .phase-table thead th:nth-child(5){width:19%}
+  .phase-panel .phase-table :is(td,th):nth-child(5){padding-right:3px}
+  .phase-summary{margin:12px 0 6px}
+  .phase-summary span,.phase-breakdown,.phase-panel>.note{font-size:11px}
+}
+@container phases (max-width:375px){
+  .phase-panel .phase-table{font-size:clamp(10px,3.15cqw,11.5px)}
+  .phase-panel .phase-table thead th{font-size:10px}
+  .phase-panel .phase-unit,.phase-panel .phase-row:last-child .chapter small{display:none}
+  .phase-panel .phase-table .chapter{padding-left:5px}
+  .phase-panel .chapter:before{left:0;width:2px}
+  .phase-summary div{padding-left:5px}
+  .phase-summary span,.phase-breakdown{font-size:10px}
+  .phase-summary strong{font-size:clamp(13px,4.7cqw,16px)}
+  .phase-panel>.review-row h3{font-size:16px}
+}
