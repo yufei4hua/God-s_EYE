@@ -20,6 +20,11 @@ function windows(events,hz){
 export function timePhases(phases,events,duration,hz){
   const timed=events.length>0&&events.every((e,i)=>Number.isFinite(e.ms)&&(!i||e.ms>=events[i-1].ms))
   const spans=timed?windows(events,hz):[]
+  // 负时间戳仍供回放使用。计时起点以前的采样区间不占执行或停滞时间。
+  if(duration>0)for(const step of spans){
+    step.begin=Math.max(0,step.begin)
+    step.end=Math.max(0,step.end)
+  }
   const total=timed?Math.max(duration,events.at(-1).ms):null
   let execution=0,pause=0
   const chapters=phases.chapters.map(ch=>{
@@ -48,7 +53,8 @@ export function timePhases(phases,events,duration,hz){
 // 旧库原本只保存各段结束时间差。读取时沿用原分段边界，不改写数据库或历史判定。
 export function withPhaseTiming(row){
   const result=row?.result,phases=result?.phases
-  if(!phases?.chapters||'executionMs' in phases||!result.events?.length)return row
+  if(!phases?.chapters||!result.events?.length)return row
+  if('executionMs' in phases&&!(phases.spanMs>phases.duration_ms&&row.duration_ms>0))return row
   const updated=timePhases(phases,result.events,row.duration_ms,result.info?.hz)
   return {...row,result:{...result,phases:updated}}
 }

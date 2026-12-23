@@ -14,6 +14,7 @@ import { Engine } from './vision/engine.js'
 import {packPose} from './vision/view-evidence.js'
 import { Tracker } from './vision/track.js'
 
+import {searchWindow} from './vision/search-window.js'
 import {checkStop} from './vision/stop.js'
 const engine=new Engine()
 let network, current, previewTracker, previewKey, peer, liveScript, yieldMs=0
@@ -124,8 +125,9 @@ class Clip {
     let result
     try{
       if(cut<4)throw Error('停表前没有足够的有效帧')
-      result=engine.solve(cut<n?this.rows.slice(0,cut):this.rows,hz,initial,progress,deep,false,
-        blind?{mark,gate:stopCheck,times:this.times}:null,false,penalty)
+      result=searchWindow(this.rows,this.times,cut,mark,rows=>
+        engine.solve(rows,hz,initial,progress,deep,false,
+          blind?{mark,gate:stopCheck,times:this.times}:null,false,penalty))
     }catch(error){
       if(!penalty)throw error
       // 搜索失败不改变已经由停表画面确定的 +2。
@@ -136,8 +138,8 @@ class Clip {
       if(light.retry){
         const start=tick()
         const corrected=rebalance(this.rows)
-        const adjusted=engine.solve(corrected,hz,initial,
-          (label,done,total)=>progress('红橙校正 · '+label,done,total),deep,true)
+        const adjusted=searchWindow(corrected,this.times,cut,mark,rows=>
+          engine.solve(rows,hz,initial,(label,done,total)=>progress('红橙校正 · '+label,done,total),deep,true))
         light.ms=tick()-start
         light.ok=adjusted.ok
         light.attempts=adjusted.attempts;light.reason=adjusted.reason
@@ -148,12 +150,16 @@ class Clip {
         }
       }
     }
+    if(result.searchWindow){
+      info.searchWindow=result.searchWindow
+      delete result.searchWindow
+    }
     info.search=tick()-before
     info.wall=tick()-this.started
     info.memory=engine.w.memory.buffer.byteLength
     if(result.events)for(const item of result.events)item.sec=this.times[item.frame]
     if(result.poses){
-      result.viewTrace=packPose(result.poses,this.times)
+      result.viewTrace=packPose(result.poses,this.times.slice(info.searchWindow?.offset??0,cut))
       info.poseMs=result.poseMs
       delete result.poses
     }

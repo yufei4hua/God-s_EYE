@@ -3,7 +3,7 @@ import {analyzeBlind} from '../adapters/puzzles/333/blind/bld-groups.js'
 import {validScheme,notation} from '../adapters/puzzles/333/blind/bld-cube.js'
 import {classic,compatible,targetOf} from '../core/projects.js'
 import {verifyReplay} from '../core/replay.js'
-import {analyze,solved,faces} from '../adapters/puzzles/333/review/phases.js'
+import {reviewMoves,solved,faces} from '../adapters/puzzles/333/review/phases.js'
 import {readPose} from '../adapters/puzzles/333/vision/view-evidence.js'
 import {FRAMES,positions} from '../adapters/puzzles/333/review/view-math.js'
 
@@ -16,7 +16,9 @@ function restoreView(row,source){
   if(source.absoluteView===true)row.absoluteView=true
   if(source.expandWide===true)row.expandWide=true
   const trace=source.result?.viewTrace
-  const events=row.result?.events,original=source.result?.events
+  const events=row.result?.events
+  const offset=source.result.inspectionEvents?0:row.result.inspectionEvents?.length??0
+  const original=source.result.events.slice(offset)
   if(!events?.length||!readPose(trace)||events.length>original.length)return
   if(events.some((e,i)=>{
     const a=original[i]
@@ -118,8 +120,10 @@ async function recover(source,sub=false){
   }
   if(source.dnf&&!row.manualStop)assert(row.prestart?.count,'DNF 缺少判定依据')
   if(source.result?.ok===true){
-    const moves=source.result.events
-    assert(Array.isArray(moves)&&moves.length&&moves.length<=14400,'手序长度无效')
+    const prefix=source.result.inspectionEvents??[]
+    const actual=source.result.events
+    assert(Array.isArray(prefix)&&Array.isArray(actual)&&actual.length&&prefix.length+actual.length<=14400,'手序长度无效')
+    const moves=prefix.concat(actual)
     const events=moves.map(({move,ms,frame,frameMs,shared,inferred},i)=>{
       assert(typeof move==='string'&&/^[URFDLB](2|')?$/.test(move),'动作格式无效')
       assert(Number.isFinite(ms)&&Math.abs(ms)<=Number.MAX_SAFE_INTEGER&&(!i||ms>=moves[i-1].ms),'动作时间无效')
@@ -128,10 +132,11 @@ async function recover(source,sub=false){
     })
     const ph=source.result.phases
     const face=ph?.manual&&typeof ph.bottom==='string'&&ph.bottom.length===1&&faces.includes(ph.bottom)?ph.bottom:null
-    const phases=await analyze(row.initial,events,duration_ms,face,undefined,source.result.info?.hz,gateForPath)
-    row.tps=phases.tps
+    const path=await reviewMoves(row,events,gateForPath,face,source.result.info?.hz)
+    assert(!prefix.length||path.inspectionEvents?.length===prefix.length,'观察期手序无效')
+    row.tps=path.phases.tps
     row.analysis='ready'
-    row.result={ok:true,events,phases,final:phases.unfinished?.final??solved}
+    row.result={ok:true,...path}
     restoreView(row,source)
   }else if(source.analysis==='failed'||source.result?.ok===false){
     row.analysis='failed';row.result={ok:false,reason:'原记录未解出完整手序。'}

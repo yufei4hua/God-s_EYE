@@ -1,4 +1,5 @@
 // 构建完整版和测试页后运行。模拟 720p 摄像头，在导入解算期间连续完成两把。
+import {readPose} from '../src/adapters/puzzles/333/vision/view-evidence.js'
 import {clock} from '../src/station/timing.js'
 import {run,pause} from './edge.mjs'
 import {resolve} from 'node:path'
@@ -138,6 +139,17 @@ await run('render.html',async page=>{
   for(const [i,row] of rows.entries()){
     assert.equal(row.initial,meta.initial)
     assert.equal(row.media,'ready')
+    const range=row.result.info.searchWindow
+    if(i){
+      assert.equal(range.bufferMs,200)
+      assert(range.offset>0)
+      const poses=readPose(row.result.viewTrace)
+      assert(poses[0].t>=row.sync.start-.20001)
+      for(const e of row.result.events){
+        assert(Math.abs(poses[e.frame-range.offset].t-e.sec)<.00001)
+        assert(Math.abs(e.ms-(e.sec-row.sync.start)*1000)<.001)
+      }
+    }else assert.equal(range,undefined)
     if(plusTwo){
       assert.equal(row.stopCheck.status,'plus2')
       assert(!row.dnf&&row.result.ok)

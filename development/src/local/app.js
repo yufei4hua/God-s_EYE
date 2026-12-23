@@ -324,8 +324,8 @@ async function station(){
         await store.update(id,{analysis:'ready',result})
         return
       }
-      // 只把停表位置传给画面核验，不把时间传入动作搜索。
-      const mark={blind:record.mode==='blind',estimated:!!record.estimated,manual:overrideFor(record),
+      // 起表位置用于选择搜索帧，停表位置用于画面核验。
+      const mark={start:record.sync?.start,blind:record.mode==='blind',estimated:!!record.estimated,manual:overrideFor(record),
         at:record.sync?.start+record.duration_ms/1000,slack:record.imported?35:160}
       const task=processor.submit({id,initial:record.initial,file,opts:options,live,mark})
       changed(id).catch(e=>toast(e.message))

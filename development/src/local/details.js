@@ -39,6 +39,7 @@ function explain(box,record){
   const r=record.result
   const warn=(s,kind='note')=>{if(s)box.append(el('p',kind,s))}
   if(record.estimated)warn(record.mode==='blind'||!classic(record)||!record.result?.ok?'未标起停位置，按录像时长估计，不计入平均。':'未提供计时标记，按首末动作区间估时。该数值不计入训练平均。')
+  if(r?.inspectionEvents?.length)warn('已排除观察期内相互抵消的 '+r.inspectionEvents.length+' 步，原片和原始动作已保留。')
   if(r?.late_turns){
     const {count,ms}=r.late_turns
     warn('疑似抢表 · 停表后还有 '+count+' 步，最后一步晚了 '+Math.round(ms)+' 毫秒。分段和 TPS 算到末步，计时成绩保留。','late-alert')
@@ -95,6 +96,9 @@ function stats(result,health){
   pair('定位与裁剪',ms(info.tracking))
   pair('感知推理',ms(info.inference)+' · '+((info.processedFrames||info.frames)*1000/Math.max(1,info.inference)).toFixed(1)+' FPS')
   if(info.gateMs!=null)pair('停表画面核验',info.gateMs.toFixed(1)+' 毫秒')
+  const range=info.searchWindow
+  if(range)pair('手序搜索范围',range.offset?'起表前 '+range.bufferMs+' 毫秒起 · 跳过 '+range.offset+' 帧观察画面':'已回退至全程搜索 · '+range.reason)
+  if(result.inspectionEvents?.length)pair('排除的观察期动作',result.inspectionEvents.map(e=>e.move).join(' ')+' · 白顶绿前')
   pair('几何与搜索',ms(info.search))
   if(Number.isFinite(info.poseMs))pair('其中 · 姿态提取',info.poseMs.toFixed(1)+' 毫秒')
   pair(info.source==='live'?'全程含采集':'离线解算合计',ms(info.wall)+' · '+(info.frames*1000/Math.max(1,info.wall)).toFixed(1)+' FPS')

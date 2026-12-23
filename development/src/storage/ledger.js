@@ -1,5 +1,6 @@
-import {withPhaseTiming} from '../adapters/puzzles/333/review/phase-timing.js'
+import {reviewHistory} from '../adapters/puzzles/333/review/phases.js'
 import {defaultGroups,editGroups,checkedGroups,mergeGroups,checkMembership,visibleRow,nextNumbers,removalPlan,applyRemoval} from './practice-groups.js'
+const rawEvents=result=>result?.inspectionEvents?[...result.inspectionEvents,...result.events]:result?.events
 const catalogKey='practiceGroups'
 const numberKey=id=>'groupNext:'+id
 const G=1024**3
@@ -87,10 +88,10 @@ export class Ledger {
   }
   async read(){
     const rows=await request(this.db.transaction('rows').objectStore('rows').getAll())
-    return rows.sort((a,b)=>b.stopped_at-a.stopped_at||b.num-a.num).map(row=>withPhaseTiming(visibleRow(row)))
+    return Promise.all(rows.sort((a,b)=>b.stopped_at-a.stopped_at||b.num-a.num).map(row=>reviewHistory(visibleRow(row))))
   }
   async get(id){
-    return withPhaseTiming(visibleRow(await request(this.db.transaction('rows').objectStore('rows').get(id))))
+    return reviewHistory(visibleRow(await request(this.db.transaction('rows').objectStore('rows').get(id))))
   }
   async media(id) {
     return request(this.db.transaction('media').objectStore('media').get(id))
@@ -182,13 +183,13 @@ export class Ledger {
     const store=tx.objectStore('rows'),row=await request(store.get(original.record_id))
     if(!row||row.result?.viewTrace||row.analysis!==original.analysis||row.jobStarted!==original.jobStarted||
       row.initial!==original.initial||row.wrong||row.bytes!==original.bytes||
-      JSON.stringify(row.result?.events)!==JSON.stringify(original.result?.events))
+      JSON.stringify(rawEvents(row.result))!==JSON.stringify(rawEvents(original.result)))
       throw Error('成绩已变化，请重新打开复盘')
     row.result.viewTrace=viewTrace
     row.cameraSide??=side
     store.put(row)
     await commit(tx)
-    return visibleRow(row)
+    return reviewHistory(visibleRow(row))
   }
   // 分离成绩和录像。删旧片与保存新片同时提交，额度不足等失败不会先删掉用户已有的片子。
   async storeVideo(id,blob,health=null){

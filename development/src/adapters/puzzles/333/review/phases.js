@@ -1,4 +1,4 @@
-import {frameInterval,timePhases} from './phase-timing.js'
+import {frameInterval,timePhases,withPhaseTiming} from './phase-timing.js'
 import {missingTurn} from '../vision/stop.js'
 import {stopVerdict,overrideFor} from '../vision/stop-rule.js'
 import physics from '../../../../vendor/min2phase.js'
@@ -147,6 +147,44 @@ export function tailMessage(check){
     '片尾画面不足以确认最后一次转动，请对照原片。'
 }
 
+// 用原始色轴逐步比较 54 格。只剥离起表前回到给定打乱的最长前缀，
+// 不动选手视角的转体记法，也不跨过起表点抵消真实动作。
+function inspectionPrefix(row,events){
+  if(row.estimated||row.mode==='blind'||row.mode==='smart'&&!row.imported||
+      !(events[0]?.ms<0)||!row.initial)return 0
+  let state=row.initial,cut=0
+  for(let i=0;i<events.length-1&&events[i].ms<0;i++){
+    state=physics.applyMove(state,events[i].move)
+    if(state===row.initial)cut=i+1
+  }
+  return cut
+}
+
+export async function reviewMoves(row,raw,gate,bottom,hz,cut=inspectionPrefix(row,raw)){
+  const events=cut?raw.slice(cut):raw
+  // 正常和 +2 都从原始打乱重新验证剩余手序的终点，再计算分段。
+  const phases=await analyze(row.initial,events,row.duration_ms,bottom,undefined,hz,gate)
+  return {events,phases,final:phases.unfinished?.final??solved,
+    ...(cut?{inspectionEvents:raw.slice(0,cut)}:{})}
+}
+
+// 旧版记录按需修正显示。读取成绩不写回历史库，旧判罚和原始动作保留。
+export async function reviewHistory(row){
+  const current=withPhaseTiming(row)
+  const r=current?.result
+  if(!r?.ok||!r.phases?.chapters||!r.events?.length||r.inspectionEvents)return current
+  try{
+    const cut=inspectionPrefix(current,r.events)
+    if(!cut)return current
+    const path=await reviewMoves(current,r.events,r.phases.unfinished?current.stopCheck:null,
+      r.phases.manual?r.phases.bottom:null,r.info?.hz,cut)
+    return {...current,tps:path.phases.tps,result:{...r,...path}}
+  }catch{
+    // 无法重新验证的旧版记录仍可按原手序查看。
+    return current
+  }
+}
+
 export async function finish(row,answer){
   const {info,ok,reason,attempts,method,mirror,fallback,liveInfo}=answer
   const output={info,ok,reason,attempts,method,mirror,fallback,liveInfo}
@@ -193,10 +231,8 @@ export async function finish(row,answer){
   }
   const check=tailCaution(answer.times?.length,answer.times?.at(-1),events.at(-1))
   if(check)output.tailCaution=check
-  output.events=events
+  Object.assign(output,await reviewMoves({...row,duration_ms:duration},events,gate,null,info.hz))
   if(events.length&&answer.viewTrace)output.viewTrace=answer.viewTrace
-  output.phases=await analyze(row.initial,events,duration,null,undefined,info.hz,gate)
-  output.final=output.phases.unfinished?.final??solved
   recorded.tps=output.phases.tps
   return recorded
 }
