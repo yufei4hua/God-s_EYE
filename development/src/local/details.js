@@ -1,3 +1,4 @@
+import {plusTwo,scoreMs} from '../core/score.js'
 import {classic,hasClassic,puzzleOf,visual} from '../core/projects.js'
 import {projectReview} from './project-review.js'
 import {example} from '../adapters/puzzles/333/blind/bld-examples.js'
@@ -21,6 +22,7 @@ import {$,el,btn,field,note,row,select,reviewWindow,releaseMovie,saveFile} from 
 export const active=r=>['pending','queued','working'].includes(r.analysis)
 export function badge(r){
   if(r.wrong)return ['打乱错误','warning']
+  if(!active(r)&&plusTwo(r))return ['+2','warning']
   if(!active(r)&&r.mode==='blind'&&r.result?.blind?.total)return [r.result.blind.total+' 组',r.dnf?'warning':'good']
   if(!active(r)&&r.stopCheck?.status==='unsolved')return ['未复原','warning']
   if(!active(r)&&!r.dnf&&r.manualStop)return ['手动通过','good']
@@ -43,7 +45,9 @@ function explain(box,record){
   }
   const gate=record.stopCheck
   if(!active(record)&&gate?.status==='unsolved')warn('停表未复原 · '+gate.conflicts+' 帧有明显混色。原计时 '+clock(record.duration_ms)+' 秒。','late-alert')
-  if(!active(record)&&record.manualStop)warn('停表已手动核验通过。'+(record.prestart?.count?'起表前动作判罚仍然有效。':''))
+  if(!active(record)&&plusTwo(record))warn((record.manualStop?'手动判定':record.estimated?'片尾疑似还差一步':'停表时还差一步')+
+    (record.estimated?' · 估时 ':' · 原计时 ')+clock(record.duration_ms)+' + 2.000 = '+clock(scoreMs(record))+' 秒。','late-alert')
+  else if(!active(record)&&record.manualStop)warn('停表已手动核验通过。'+(record.prestart?.count?'起表前动作判罚仍然有效。':''))
   if(record.dnf&&record.prestart?.count)warn('起表前检测到 '+record.prestart.count+' 个动作，判为 DNF。原成绩 '+clock(record.duration_ms)+' 秒。')
   if(!record.wrong&&(record.check==='wrong'||record.verification?.status==='wrong'))
     warn('观察期画面与打乱可能不符，解算仍使用给定的打乱公式。')
@@ -115,6 +119,7 @@ export class Details {
   showReview(review){
     if(!this.reviewNote)return
     const text=!review?'实时识别跳帧较多，已先显示实时手序。后台复查尚无结果。':
+      review.stopCheck?.status==='plus2'?'原片复查提示停表时可能还差一步，请核对后决定是否判 +2。已保留实时判定。':
       review.stopCheck?.status==='unsolved'?'原片复查提示停表未复原，请核对录像。已保留实时判定。':
       !review.ok?'原片复查未能确认手序，已保留实时结果。':
       review.same?'原片复查与实时手序一致。':'原片复查与实时手序有差异，请核对录像。已保留实时结果。'
@@ -200,14 +205,14 @@ export class Details {
     const result=record.result,events=result?.events||[]
     if(blob)this.url=URL.createObjectURL(blob)
     const header=el('div','record-info')
-    header.append(el('strong','',record.dnf?'DNF':(record.estimated?'≈ ':'')+clock(record.duration_ms)))
+    header.append(el('strong','',record.dnf?'DNF':(record.estimated?'≈ ':'')+clock(scoreMs(record))))
     const label=demo?'示例手序 · 不计成绩':blind?'盲拧 · '+codeTitle(record.scheme):record.mode==='smart'&&!record.imported?'智能魔方 · GAN':
       record.imported?'导入录像':sourceNames[record.camera]||'仅计时'
     header.append(el('span','',label))
     const [status,kind]=badge(record)
     header.append(el('span','badge '+kind,status))
     if(blind&&events.length)header.append(el('span','metrics',events.length+' 步'+(result.ok?' · '+rateText(record.tps):' · 正向')))
-    else if(result?.ok&&native)header.append(el('span','metrics',events.length+' HTM'))
+    else if(result?.ok&&native)header.append(el('span','metrics',events.length+' HTM'+(plusTwo(record)?' · '+rateText(record.tps):'')))
     if(demo&&blind){
       const change=btn(record.dnf?'查看完整复原':'查看未复原示例',()=>this.draw(example(record.scheme,!record.dnf),null),'link')
       change.id='switchBlindDemo';header.append(change)
@@ -283,7 +288,8 @@ export class Details {
       const segment=async bottom=>{
         if(active(record)){warn('解算完成后可重新选择底色。');return}
         try{
-          const phases=await analyze(record.initial,events,record.duration_ms,bottom,undefined,result.info?.hz)
+          const phases=await analyze(record.initial,events,record.duration_ms,bottom,undefined,result.info?.hz,
+            result.phases?.unfinished?record.stopCheck:null)
           if(this.latest!==record)return
           result.phases=phases
           if(!demo)await this.store.update(id,{result})
@@ -306,25 +312,35 @@ export class Details {
     if(result?.info||record.videoHealth?.capture)content.append(stats(result||{},blob&&record.videoHealth))
     if(active(record))return
     const tools=el('div','record-tools')
-    if(native&&hasClassic()&&!record.wrong&&(record.mode!=='smart'||record.imported)&&(record.stopCheck||record.camera||record.imported)){
-      const manual=btn(record.manualStop?'撤销手动核验':'手动核验通过',async()=>{
-        manual.disabled=true
+    if(native&&hasClassic()&&!record.wrong){
+      const adjust=async penalty=>{
+        if(this.adjusting===id)return
+        this.adjusting=id
         try{
           const current=await this.store.get(id)
-          if(!current||active(current)||this.inFlight.has(id))return
-          const patch=manualPatch(current)
+          if(!current||active(current)||this.inFlight.has(id)||!!record.manualStop!==!!current.manualStop)return
+          const patch=manualPatch(current,penalty)
           await this.store.update(id,patch)
           const row={...current,...patch}
           await this.refresh()
-          if(patch.manualStop&&blob&&!current.result?.ok&&row.initial){
+          if(patch.manualStop&&blob&&!patch.result?.ok&&row.initial){
             await this.retry(row,blob,row.options||{model:'A',locator:'auto',roi:null})
           }else if(this.id===id&&reviewWindow.active)await this.show(id)
-        }finally{manual.disabled=false}
-      },'light')
-      manual.id='manualStop'
-      manual.style.cssText='margin-left:auto;padding:6px 11px;font-size:13px;white-space:nowrap'
-      manual.title='只更改停表判定。原片可用时会重新尝试解算。'
-      header.append(manual)
+        }finally{this.adjusting=null}
+      }
+      if(record.stopCheck||record.camera||record.imported||record.manualStop){
+        const manual=btn(record.manualStop?'撤销手动核验':'手动核验通过',()=>adjust(false))
+        manual.id='manualStop'
+        manual.style.cssText='margin-left:auto;padding:6px 11px;font-size:13px;white-space:nowrap'
+        manual.title='只更改停表判定。原片可用时会重新尝试解算。'
+        header.append(manual)
+      }
+      if(!record.estimated&&!record.manualStop&&!plusTwo(record)&&!record.prestart?.count){
+        const button=btn('判 +2',()=>adjust(true))
+        button.id='manualPlusTwo'
+        button.title='停表时还差一次外层转动，成绩加两秒'
+        tools.append(button)
+      }
     }
     if(!native&&blob&&visual(record)&&!record.wrong)
       tools.append(btn('重新解算',()=>this.retry(record,blob,record.options||{})))

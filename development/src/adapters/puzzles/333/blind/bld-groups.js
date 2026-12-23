@@ -1,3 +1,4 @@
+import {missingTurn} from '../vision/stop.js'
 import {cellPiece,pieces,sticker,inverse,walk,identity,home,labelAt,faceOf,kindOf,validScheme} from './bld-cube.js'
 
 const good=(state,p)=>p.every(i=>state[i]===i)
@@ -111,19 +112,21 @@ export function trustedPrefix(support,times,start=0){
   }
   return {last}
 }
-export function analyzeBlind(initial,events,scheme,{complete=false,last=Infinity,manual=false}={}){
+export function analyzeBlind(initial,events,scheme,{complete=false,last=Infinity,manual=false,gate=null}={}){
   const cfg=validScheme(scheme)
   const path=walk(initial,events,cfg,manual)
   if(complete&&path.final!==home)throw Error('盲拧整段手序没有通过 54 格复原校验')
+  const missing=gate?.status==='plus2'?missingTurn(path.final,gate):null
+  const verified=complete||!!missing
   const steps=path.steps
-  const front=complete?steps.length:steps.filter(e=>(e.frame??0)<=last).length
+  const front=verified?steps.length:steps.filter(e=>(e.frame??0)<=last).length
   let groups=boundaries(path.frames,steps,cfg,front)
   // DNF 必须在一个真的有块归位的完整手法处停止。不把后面的零散动作算成另一组。
-  if(!complete){
+  if(!verified){
     let end=groups.findLastIndex(g=>g.kind!=='other'&&g.gain>0&&g.gain>=g.lost)
     groups=groups.slice(0,end+1)
   }
-  const n=complete?steps.length:groups.at(-1)?.end||0
+  const n=verified?steps.length:groups.at(-1)?.end||0
   const retained=steps.slice(0,n)
   const chapters=groups.map(ch=>{
     const first=steps[ch.start],finish=steps[ch.end-1]
@@ -133,8 +136,8 @@ export function analyzeBlind(initial,events,scheme,{complete=false,last=Infinity
       moves:steps.slice(ch.start,ch.end).map(e=>e.display).join(' ')}
   })
   const lastState=path.frames[n]
-  return {ok:complete,events:retained,final:complete?home:null,
-    blind:{version:1,complete,chapters,total:chapters.filter(ch=>ch.kind!=='other').length,
+  return {ok:verified,events:retained,final:verified?path.final:null,
+    blind:{version:1,complete,...(missing?{missing}:{}),chapters,total:chapters.filter(ch=>ch.kind!=='other').length,
       completedPieces:solvedCount(lastState),initialPieces:solvedCount(path.frames[0]),
       cut:n,unconfirmed:steps.length-n,lastMs:retained.at(-1)?.ms??null,
       firstMs:retained[0]?.ms??null,slices:retained.filter(e=>'MES'.includes(e.display[0])).length}}

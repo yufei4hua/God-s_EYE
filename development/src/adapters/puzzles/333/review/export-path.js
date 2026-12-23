@@ -1,7 +1,7 @@
 // 文字使用当前复盘的记法。导出视角只影响临时路径，不写回成绩和相机偏好。
 import {relativePath} from './relative.js'
 import {FRAMES,spinWords,relativeTurn,fixedSequence,position} from './view-math.js'
-import {initialIds,faceOf,walk,cellPiece,pieces,BLOCKS,aligned} from '../blind/bld-cube.js'
+import {home,initialIds,faceOf,walk,cellPiece,pieces,BLOCKS,aligned} from '../blind/bld-cube.js'
 import {groupTitle} from '../blind/bld-groups.js'
 import {replayPath} from '../blind/bld-replay.js'
 import {replayTimes,timedPose,shading} from './model-state.js'
@@ -37,6 +37,7 @@ export function reconstruction(row,relative=null){
     part(ch.end,caption(ch,blind))
   }
   part(words.length,'moves')
+  if(row.stopCheck?.status==='plus2')lines.push('//+2')
   if(blind&&!blind.complete)lines.push('//部分复盘')
   return lines.join('\n')
 }
@@ -94,7 +95,8 @@ export function animationPlan(row,relative=null){
   while(events.at(-1)?.kind==='rotation'){events.pop();states.pop()}
   if(!events.length)throw Error('没有可导出的复盘动作')
   const nets=states.map(st=>Array.from(st,faceOf).join(''))
-  if(result.ok&&!nets.at(-1).match(/^(?:(.)\1{8}){6}$/))throw Error('模型末态未通过复原校验')
+  if(result.ok&&Array.from(aligned(states.at(-1)),faceOf).join('')!==(result.final??home))
+    throw Error('模型末态与手序不一致')
   const timeline=replayTimes(events,true,row.sync?.start,row.duration_ms/1000)
   // 视频以完成转层的时刻作锚点。整体平移后即使首步在第零帧也能显示完整转层。
   const times=timeline.times.map(t=>t-timeline.times[0]+Math.max(1,events.length*.16))

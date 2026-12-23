@@ -1,4 +1,5 @@
 // 构建完整版和测试页后运行。模拟 720p 摄像头，在导入解算期间连续完成两把。
+import {clock} from '../src/station/timing.js'
 import {run,pause} from './edge.mjs'
 import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -6,8 +7,10 @@ import {writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 
 await run('render.html',async page=>{
-  const meta=await page.evaluate(()=>generate({rate:29,hold:6,
-    words:"D' R U R' L' U' L R' U R L U L' F R U R' U' F' R U R' U' R' F R2 U' R' U' R U R' F' U'"}))
+  // GE_PLUS_TWO=1 保留末尾 U' 未做，验证连续两把实时判罚和计时器显示。
+  const plusTwo=process.env.GE_PLUS_TWO==='1'
+  const meta=await page.evaluate(cut=>generate({rate:29,hold:6,cut,
+    words:"D' R U R' L' U' L R' U R L U L' F R U R' U' F' R U R' U' R' F R2 U' R' U' R U R' F' U'"}),plusTwo?33:null)
   const data=await page.evaluate(()=>new Promise(resolve=>{
     const reader=new FileReader()
     reader.onload=()=>resolve(reader.result.split(',')[1])
@@ -135,9 +138,32 @@ await run('render.html',async page=>{
   for(const [i,row] of rows.entries()){
     assert.equal(row.initial,meta.initial)
     assert.equal(row.media,'ready')
+    if(plusTwo){
+      assert.equal(row.stopCheck.status,'plus2')
+      assert(!row.dnf&&row.result.ok)
+      assert.equal(row.result.events.length,33)
+      assert.equal(row.result.phases.htm,33)
+      assert.equal(row.result.phases.unfinished.missing,"D'")
+      assert.equal(row.result.info.source,i?'live':'file')
+      assert(row.result.info.search>0)
+      assert.equal(!!row.estimated,i===0)
+      continue
+    }
     assert(row.result.ok)
     assert.equal(row.result.info.source,i?'live':'file')
     if(i)assert(row.result.feedback>0&&row.result.events.length===34)
+  }
+  if(plusTwo){
+    const value=clock(rows.at(-1).duration_ms+2000)
+    assert.equal(await page.$eval('#digits',e=>e.getAttribute('aria-label')),value)
+    assert.equal(await page.$eval('.score .value',e=>e.innerText),value)
+    assert.match(await page.$eval('#captureHint',e=>e.innerText),/停表 \+2 秒/)
+    await page.waitForSelector('.model-view canvas',{visible:true})
+    await page.evaluate(()=>[...document.querySelectorAll('.move')].at(-1).click())
+    await page.waitForFunction(()=>document.querySelector('.model-caption strong').textContent.includes('+2'))
+    await page.screenshot({path:'assets/live-plus-two.png'})
+    console.log('PASS two live +2 results, timer and review')
+    return
   }
   await page.waitForSelector('.review-open #reviewDialog[open] .model-view:not([hidden]) canvas')
   assert.match(await page.$eval('#reviewTitle',e=>e.textContent),/第 3 把/)

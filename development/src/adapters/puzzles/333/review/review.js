@@ -1,3 +1,4 @@
+import {scoreMs,hasStopPenalty} from '../../../../core/score.js'
 import {replayPath,blindModel,blindPanel} from '../blind/bld-replay.js'
 import {groupTitle} from '../blind/bld-groups.js'
 import {el,cube,icon} from '../../../../station/art.js';
@@ -73,6 +74,8 @@ export function player(box,side,row,media,warn,segment,resume,relative=null){
       total=originalDuration;
       progress.max=total;
       if(resume||cursor>0)seek(cursor,now);
+      else if(!events.length&&hasStopPenalty(row.stopCheck)&&Number.isFinite(row.sync?.start))
+        seek(0,Math.min(total,start+row.duration_ms/1000))
       else seek(lead,origin);
     };
     video.onerror=()=>{
@@ -342,7 +345,7 @@ export function review(data,{dialog,api,refresh}){
     const changing=!['ready','failed','none'].includes(data.analysis);
     const prior=result&&result.generation!==data.result_generation;
     const info=el('div','record-info');
-    info.append(el('strong','',data.dnf?'DNF':clock(data.duration_ms)),el('span','',sources[result?.path]||
+    info.append(el('strong','',data.dnf?'DNF':clock(scoreMs(data))),el('span','',sources[result?.path]||
       (data.mode==='smart'?'智能魔方':'普通魔方')));
     const [s,kind]=badge(data);
     info.append(el('span','badge '+kind,prior?'历史版本':changing||data.wrong?s:result?.ok?result.note:s));
@@ -378,7 +381,7 @@ export function review(data,{dialog,api,refresh}){
         (result.phases?.timed?'分段和 TPS 计算到末步，计时成绩不变。':''));
       explanation.append(tip);
     }
-    if(data.dnf)warn('起表前检测到 '+data.prestart.count+' 个转层动作，判为 DNF。原计时 '+clock(data.duration_ms)+' 秒，保留手序和录像。');
+    if(data.dnf)warn('起表前检测到 '+data.prestart.count+' 个转层动作，判为 DNF。原计时 '+clock(scoreMs(data))+' 秒，保留手序和录像。');
     if(data.wrong){
       warn(data.inspection_check?.status==='wrong'?checkText(data.inspection_check)+'。可对照录像核查或撤销标记。':
         '已手动标记打乱错误，成绩和录像仍保留。');

@@ -1,3 +1,5 @@
+import {plusTwo,scoreMs,hasStopPenalty} from '../core/score.js'
+import {overrideFor} from '../adapters/puzzles/333/vision/stop-rule.js'
 import {reviewDock} from './review-dock.js'
 import {videoHealth} from '../capture/video-health.js'
 import {classic,installed,puzzleOf,puzzleId,targetOf,decoderFor,visual,samePractice} from '../core/projects.js'
@@ -188,8 +190,8 @@ async function station(){
     const valid=shown.filter(eligible)
     analysis.refresh(shown)
     const clean=valid.filter(r=>!r.dnf)
-    const best=clean.reduce((v,r)=>Math.min(v,r.duration_ms),Infinity)
-    const mean=clean.reduce((s,x)=>s+x.duration_ms,0)/clean.length
+    const best=clean.reduce((v,r)=>Math.min(v,scoreMs(r)),Infinity)
+    const mean=clean.reduce((s,x)=>s+scoreMs(x),0)/clean.length
     exporting.sync(shown,currentGroup.id,filter)
     $('count').textContent=shown.length+' 把'
     $('rows').replaceChildren()
@@ -205,7 +207,7 @@ async function station(){
       const [status,kind]=badge(r),qualified=eligible(r)
       const avg=qualified?trimmed(valid.slice(j,j+5),5):null
       if(qualified)j++
-      const label=r.dnf?'DNF':r.estimated?(r.analysis==='ready'?'≈'+clock(r.duration_ms,2):'—'):clock(r.duration_ms)
+      const label=r.dnf?'DNF':r.estimated?(r.analysis==='ready'||plusTwo(r)?'≈'+clock(scoreMs(r),2):'—'):clock(scoreMs(r))
       button.append(title,el('span','value',label),el('span','average',clock(avg,2)),el('span','badge '+kind,status))
       button.dataset.record=r.record_id
       button.disabled=timer.phase!=='idle'
@@ -323,10 +325,8 @@ async function station(){
         return
       }
       // 只把停表位置传给画面核验，不把时间传入动作搜索。
-      const mark=record.mode==='blind'?{blind:true,estimated:!!record.estimated,
-        at:record.sync?.start+record.duration_ms/1000,slack:record.imported?35:160}:
-        record.estimated?null:{at:record.sync?.start+record.duration_ms/1000,slack:record.imported?35:160}
-      if(mark)mark.manual=!!record.manualStop
+      const mark={blind:record.mode==='blind',estimated:!!record.estimated,manual:overrideFor(record),
+        at:record.sync?.start+record.duration_ms/1000,slack:record.imported?35:160}
       const task=processor.submit({id,initial:record.initial,file,opts:options,live,mark})
       changed(id).catch(e=>toast(e.message))
       const result=await task
@@ -337,7 +337,8 @@ async function station(){
       update.result.stopMark=mark
       update.result.build=globalThis.GE_BUILD?.revision
       update.lastRetry=null
-      if(again&&record.result?.ok&&!update.result.ok&&update.stopCheck?.status!=='unsolved'){
+      if(again&&record.result?.ok&&!update.result.ok&&(!hasStopPenalty(update.stopCheck)||
+        plusTwo(record)&&update.stopCheck?.status==='plus2')){
         await store.update(id,{analysis:'ready',options:record.options,
           lastRetry:{options,at:Date.now(),reason:update.result.reason,result:update.result,stopCheck:update.stopCheck}})
         toast('此次没有完整复原，已保留上次结果')
@@ -421,6 +422,9 @@ async function station(){
       tip.className='busy'
     }else if(record&&!record.wrong&&record.stopCheck?.status==='unsolved'){
       tip.textContent='拍表时未复原 · DNF'
+    }else if(record&&!record.wrong&&plusTwo(record)){
+      tip.textContent='原计时 '+clock(record.duration_ms)+' 秒 · 停表 +2 秒'
+      tip.className='warning'
     }else if(record?.manualStop&&!record.wrong){
       tip.textContent='停表已手动核验通过'
     }else if(record&&!record.wrong&&['pending','assumed'].includes(record.stopCheck?.status)){
@@ -447,7 +451,10 @@ async function station(){
       $('phase').textContent=left>0?'观察':'观察时间已到'
       document.body.classList.toggle('ending',left<=3)
     }else if(p==='running')digits(clock(t-timer.start))
-    else digits(records.find(r=>r.record_id===lastId)?.dnf?'DNF':clock(timer.last||0))
+    else {
+      const row=records.find(r=>r.record_id===lastId)
+      digits(row?.dnf?'DNF':clock(row?scoreMs(row):timer.last||0))
+    }
     if(timer.armed&&needsHold()){
       const ready=timer.ready(t)
       document.body.classList.toggle('armed',ready)
@@ -482,9 +489,10 @@ async function station(){
       const moves=smart.moves
       source.analysis='failed'
       source.result={ok:false,reason:'智能魔方的动作未能复原。'}
+      if(smart.plus2)source.stopCheck={status:'plus2',corrections:[smart.missing]}
       try{
-        const phases=await analyze(snapshot.initial,moves,duration_ms)
-        source.result={ok:true,events:moves,final:solved,phases}
+        const phases=await analyze(snapshot.initial,moves,duration_ms,null,undefined,undefined,source.stopCheck)
+        source.result={ok:true,events:moves,final:phases.unfinished?.final??solved,phases}
         source.tps=phases.tps;source.analysis='ready'
       }catch(e){source.result.reason=e.message}
     }

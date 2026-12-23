@@ -1,14 +1,8 @@
 // 仅在搜索结束后解开无色机身的 24 重朝向歧义。此模块不参与搜索打分和复原判定。
-import {FACES,FACELETS,applyNormalized} from '../blind/bld-cube.js'
-import {FRAMES,mul,corr} from '../review/view-math.js'
+import {FACES,applyNormalized} from '../blind/bld-cube.js'
+import {mul,corr} from '../review/view-math.js'
+import {charts} from './orientations.js'
 const clip=a=>Math.min(1,Math.max(0,a))
-const reflect=v=>[-v[0],v[1],v[2]]
-const ref=FACELETS.map(({pos,n})=>FACELETS.findIndex(c=>
-  String(c.pos)===String(reflect(pos))&&String(c.n)===String(reflect(n))))
-const charts=[false,true].map(mirror=>FRAMES.map(f=>({
-  indices:mirror?ref.map(i=>f.indices[i]):f.indices,
-  axes:f.rows.map((x,j)=>mirror&&j<3?-x:x)
-})))
 const digits=s=>Uint8Array.from(s,c=>FACES.indexOf(c))
 const bestIndex=a=>{
   let j=0

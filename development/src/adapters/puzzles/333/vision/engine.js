@@ -1,5 +1,7 @@
+import {hasStopPenalty} from '../../../../core/score.js'
 // 内核始终离线。只开放 WASI 运行时需要的最小错误处理，不映射文件或套接字。
-import {checkStop} from './stop.js'
+import {applyNormalized} from '../blind/bld-cube.js'
+import {checkStop,missingTurn} from './stop.js'
 import {searchBlind} from '../blind/bld-search.js'
 import {estimatePose} from './view-evidence.js'
 const perFrame = 48 * 22
@@ -132,17 +134,20 @@ export class Engine {
     return a.f32(this.samples,54*6).slice()
   }
   // 输入结构是单段匿名观测、采样率和初态。计时、文件名和历史成绩不能进入搜索。
-  solve(rows, hz, initial, progress, deep, colorRetry=false, blind=null, poseOnly=false) {
+  solve(rows, hz, initial, progress, deep, colorRetry=false, blind=null, poseOnly=false, penaltyGate=null) {
     const n=rows.length
     if (n<4 || n>7200 || !Number.isFinite(hz)||hz<5||hz>125) throw Error('画面过短、过长或帧率异常')
     if (!/^[URFDLB]{54}$/.test(initial)) throw Error('初态格式有误')
     const valid = rows.filter(r=>r.matrix.length>=66).length
     if (valid<4) return { ok:false, reason:'没有持续识别到魔方',attempts:[] }
+    // 原版内核的双向搜索终点固定为复原。只在搜索缓冲区追加复原约束，
+    // 要求路径在真实帧之外恰好差一步，且该步与独立的停表核验一致。
+    const length=penaltyGate?.corrections?.length&&!blind?Math.min(7200,n+Math.max(4,Math.round(hz*.16))):n
     const a=new Arena(this.w), w=this.w
     try {
       const start=a.alloc(54), mat=a.alloc(n*perFrame*4),tiles=a.alloc(n*144),surf=a.alloc(n*plane)
-      const cam=a.alloc(n*14*4), local=a.alloc(n*324*4), world=a.alloc(n*324*4)
-      const events=a.alloc((n*2+3)*4), param=a.alloc(27*4), stat=a.alloc(8*4), checks=a.alloc(n*3*4)
+      const cam=a.alloc(n*14*4), local=a.alloc(n*324*4), world=a.alloc(length*324*4)
+      const events=a.alloc((length*2+3)*4), param=a.alloc(27*4), stat=a.alloc(8*4), checks=a.alloc(n*3*4)
       a.u8(start,54).set(Array.from(initial,face=>'URFDLB'.indexOf(face)))
       const matrix=a.f32(mat,n*perFrame),patches=a.u8(tiles,n*144),surface=a.u8(surf,n*plane)
       matrix.fill(0);patches.fill(0)
@@ -193,7 +198,12 @@ export class Engine {
           if(second.status==='match'&&!second.partial&&second.seen>=12&&second.frames>=3)
             Object.assign(gate,second,{smoothed:true})
         }
-        return searchBlind({w,a,start,cam,local,n,hz,events,stat,checks,fit,deep,progress,sample,complete:gate.status!=='unsolved'})
+        return searchBlind({w,a,start,cam,local,n,hz,events,stat,checks,fit,deep,progress,sample,complete:!hasStopPenalty(gate)})
+      }
+      if(length>n){
+        const tail=a.f32(world,length*324).subarray(n*324)
+        tail.fill(0)
+        for(let i=0;i<tail.length;i+=6)tail[i+Math.floor(i/54)%6]=1
       }
       if(colorRetry)prepare(profiles.sharp.ms,profiles.sharp.rotate)
       else prepare(24,5)
@@ -203,23 +213,40 @@ export class Engine {
       const list=colorRetry?['sharp']:plan(summary,hz).slice(0,deep?5:3)
       if(deep&&!colorRetry)list.push(hz>44?'near':'sprint',hz>44?'sprint':'near')
       for (const name of list){
+        if(penaltyGate&&length===n)break
         const profile=profiles[name]
         progress('搜索手序', attempts.length+1, list.length)
         const time=performance.now()
         prepare(profile.ms??24,profile.rotate??5)
-        a.f32(param,27).set(pack(profile));a.f32(stat,8).fill(0)
-        const kind=w.search_clip(start,world,n,hz,param,events,stat)
+        a.f32(param,27).set(pack(penaltyGate?{...profile,stride:1}:profile));a.f32(stat,8).fill(0)
+        const kind=w.search_clip(start,world,length,hz,param,events,stat)
         if (kind<0) throw Error('搜索参数有误')
-        const q=a.i32(events,2*n+3)
+        const q=a.i32(events,2*length+3)
         attempts.push({name,ms:performance.now()-time,count:q[0],kind})
         if (kind>0){
           const computed=[], s=a.f32(stat,8)
           for(let j=0;j<q[0];j++){
             computed.push({ frame:q[2*j+1],move:moves[q[2*j+2]],inferred:kind===4&&j>=s[4]+s[5] })
           }
+          if(penaltyGate){
+            const extra=computed.pop()
+            if(!computed.length||extra.frame<n||computed.at(-1).frame>=n)continue
+            const final=computed.reduce((s,e)=>applyNormalized(s,e.move),initial)
+            if(missingTurn(final,penaltyGate)!==extra.move)continue
+            attempts.at(-1).count=computed.length
+          }
           return {ok:true,events:computed,method:['','前向','双向相遇','短缺口','末层匹配'][kind],
             mirror:!!mirror,attempts,support,summary,...sample(computed,!!mirror)}
         }
+      }
+      if(penaltyGate){
+        // 短片、连续同面转动等情况可由不指定复原终点的前向搜索独立验证。
+        const track=searchBlind({w,a,start,cam,local,n,hz,events,stat,checks,fit,deep,progress,sample,
+          complete:false,accept:seq=>seq.every(e=>moves.includes(e.move))&&
+            missingTurn(seq.reduce((s,e)=>applyNormalized(s,e.move),initial),penaltyGate)})
+        attempts.push(...track.attempts)
+        if(track.events)return {...track,ok:true,attempts,support,summary}
+        return {ok:false,reason:'未找到与 +2 末态一致的手序',attempts,support,summary}
       }
       return {ok:false,reason:'未找到能复原的完整手序',attempts,support,summary}
     } finally { a.free() }

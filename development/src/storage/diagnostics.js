@@ -1,3 +1,4 @@
+import {plusTwo,scoreMs} from '../core/score.js'
 import {DiagnosticZip} from './diagnostic-zip.js'
 import {groupKey} from './practice-groups.js'
 import {puzzleId} from '../core/projects.js'
@@ -18,6 +19,7 @@ export function timing(r){
     !r.imported&&Number.isFinite(r.inspection_ms)?r.inspection_ms/1000:null
   const start=estimated&&!r.sync?.estimated?null:offset
   return {clock:estimated?'estimated':r.imported?'manual':'timer',duration_ms:duration,
+    ...(plusTwo(r)&&duration!=null?{penalty_ms:2000,score_ms:scoreMs(r)}:{}),
     inspection_ms:r.inspection_ms??null,recorded_at_ms:r.stopped_at??null,
     start_unix_ms:wall!=null&&duration!=null?wall-duration:null,stop_unix_ms:wall,
     start_s:start,stop_s:start!=null&&duration>0?start+duration/1000:null}

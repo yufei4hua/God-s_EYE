@@ -1,10 +1,14 @@
 import {el,icon} from '../../../../station/art.js'
-import {shading,timedPose,firstSlot} from './model-state.js'
+import {FACES,shading,timedPose,firstSlot} from './model-state.js'
 import {renderer} from './model-renderer.js'
 
 const names={U:'白',F:'绿',R:'红',D:'黄',L:'橙',B:'蓝'}
 export function modelPage(box,screen,events,times,states,phases,media,changed){
   const sample=timedPose(events,times)
+  // 末态的中心色决定当前选手视角下该转哪一面，提示不加入时间轴。
+  const missing=phases?.unfinished?.missing
+  const side=missing&&Array.from(FACES).find((_,i)=>states.at(-1)[i*9+4]===missing[0])
+  const finish=side?'还差 '+side+missing.slice(1)+' · +2':phases?'已复原':'回放结束'
   const bar=el('div','model-tabs'), group=el('div','mode')
   group.setAttribute('role','group');group.setAttribute('aria-label','复盘视图')
   const original=el('button','',media?'原片':'展开图'), model=el('button','','模型魔方')
@@ -55,8 +59,7 @@ export function modelPage(box,screen,events,times,states,phases,media,changed){
     const move=events[i]?.move
     panel.dataset.turn=move||''
     panel.dataset.step=String(i)
-    step.textContent=events[i]?.setup?'起手调整':i===events.length?'已复原':next?.name||'手序回放'
-    if(!phases&&i===events.length)step.textContent='回放结束'
+    step.textContent=events[i]?.setup?'起手调整':i===events.length?finish:next?.name||'手序回放'
     if(next?.slot)step.textContent+=' · '+next.slot
     peek.textContent=dim&&upcoming?'下一对 '+upcoming.slot:move?'下一步 '+(events[i].label||move):''
     scene.render({state:states[i],levels:shaded?levels:null,move,amount,reverseHalf:events[i]?.displayQuarter?.endsWith("'")})

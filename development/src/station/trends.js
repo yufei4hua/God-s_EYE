@@ -1,3 +1,4 @@
+import {scoreMs} from '../core/score.js'
 import {trimmed} from './timing.js'
 
 // 和成绩表共用筛选范围，计算时始终按停表时间从早到晚排列。
@@ -27,7 +28,7 @@ export function phaseTimes(row){
     const key=names.get(chapter.name)
     if(!key)continue
     if(Number.isFinite(chapter.ms)&&chapter.ms>=0)values[key]=chapter.ms
-    else if(chapter.steps===0&&key!=='stop'&&chapter.ms==null)values[key]=0
+    else if(!chapter.incomplete&&chapter.steps===0&&key!=='stop'&&chapter.ms==null)values[key]=0
   }
   if(pairs.every(([k])=>k in values))values.f2l=values.f1+values.f2+values.f3+values.f4
   return Object.keys(values).length?values:null
@@ -35,7 +36,7 @@ export function phaseTimes(row){
 
 // 长窗口不用每往前移动一把就重新排序。按时间值排一次序，再用树状数组求最短 k 把之和。
 function largeAverage(rows,n){
-  const sorted=rows.filter(r=>!r.dnf).sort((a,b)=>a.duration_ms-b.duration_ms)
+  const sorted=rows.filter(r=>!r.dnf).sort((a,b)=>scoreMs(a)-scoreMs(b))
   const ranks=new Map(sorted.map((r,i)=>[r,i+1]))
   const count=new Int32Array(sorted.length+1),sum=new Float64Array(sorted.length+1)
   const cut=Math.ceil(.05*n)
@@ -43,7 +44,7 @@ function largeAverage(rows,n){
     if(row.dnf)return
     for(let i=ranks.get(row);i<count.length;i+=i&-i){
       count[i]+=sign
-      sum[i]+=sign*row.duration_ms
+      sum[i]+=sign*scoreMs(row)
       if(!count[i])sum[i]=0
     }
   }
@@ -69,7 +70,7 @@ export function rolling(rows,n,method='ao'){
   let finished=0,total=0,solves=0
   const change=(i,sign)=>{
     tree?.change(ordered[i],sign)
-    if(!ordered[i].dnf){finished+=sign;total+=sign*ordered[i].duration_ms}
+    if(!ordered[i].dnf){finished+=sign;total+=sign*scoreMs(ordered[i])}
     if(!steps[i])return
     solves+=sign
     for(const [key,ms] of Object.entries(steps[i])){

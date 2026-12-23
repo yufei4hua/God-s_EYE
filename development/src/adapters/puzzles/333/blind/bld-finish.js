@@ -1,10 +1,10 @@
-import {stopVerdict} from '../vision/stop-rule.js'
+import {stopVerdict,overrideFor} from '../vision/stop-rule.js'
 import {trustedPrefix,analyzeBlind} from './bld-groups.js'
 import {validScheme} from './bld-cube.js'
 export function finishBlind(row,answer){
   const {info,method,mirror,attempts,fallback,liveInfo,track}=answer
   const scheme=validScheme(row.scheme)
-  const stopCheck=stopVerdict(answer.stopCheck,row.manualStop)
+  const stopCheck=stopVerdict(answer.stopCheck,overrideFor(row))
   const dnf=stopCheck.status==='unsolved'
   const output={ok:false,method,info,mirror,attempts,fallback,liveInfo,track,reason:answer.reason}
   const update={result:output,stopCheck,videoSeconds:info.videoSeconds,analysis:'failed',dnf,prestart:null,tps:null}
@@ -20,10 +20,11 @@ export function finishBlind(row,answer){
       seq.push({...e,move:e.move[0]+'2',ms:(e.sec-start)*1000,halfStart:prev.sec,quarterGap:e.sec-prev.sec,quarter:prev.move,midFrame:prev.frame})
     }else seq.push({...e,ms:(e.sec-start)*1000})
   }
-  const complete=!dnf&&answer.ok
+  const incomplete=dnf||stopCheck.status==='plus2'
+  const complete=!incomplete&&answer.ok
   if(!seq.length)return update
   if(seq.some((e,i)=>!Number.isFinite(e.ms)||e.ms<(seq[i-1]?.ms??-Infinity)))throw Error('手序时间顺序错误')
-  if(!complete&&!dnf){
+  if(!complete&&!incomplete){
     output.reason='成绩按复原计，未能确认完整手序。'
     return update
   }
@@ -31,10 +32,10 @@ export function finishBlind(row,answer){
   if(complete&&trust.issue)output.reason='已校验完整手序，但部分区间画面不连续，请对照原片。'
   const last=complete?Infinity:Math.min(trust.last,
     answer.times?.findLastIndex(t=>(t-start)*1000<=duration+(stopCheck.slack||0)+.01)??-1)
-  const report=analyzeBlind(row.initial,seq,scheme,{complete,last})
+  const report=analyzeBlind(row.initial,seq,scheme,{complete,last,gate:stopCheck})
   Object.assign(output,report)
   if(report.events.length&&answer.viewTrace)output.viewTrace=answer.viewTrace
-  if(!complete){
+  if(!report.ok){
     output.reason=(trust.issue?trust.issue+'。':'')+(report.events.length?'只回放到最后一组归位，后续动作不计。':'未找到可确认归位的完整块组。')
     update.analysis=report.events.length?'partial':'failed'
   }else{

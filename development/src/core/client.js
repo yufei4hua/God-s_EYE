@@ -1,3 +1,4 @@
+import {hasStopPenalty} from './score.js'
 import {platform} from './platform.js'
 import {hasClassic} from './projects.js'
 import {runDecoder} from './decoder-client.js'
@@ -212,7 +213,7 @@ export class Processor {
     if(live){
       try{
         result=await this.finishLive(live,id,initial,mark)
-        if(result.ok||result.stopCheck?.status==='unsolved'){
+        if(result.ok||hasStopPenalty(result.stopCheck)){
           // 已验证的手序先返回。高跳帧录像只在后台复核，不阻塞显示。
           result.reviewNeeded=result.ok&&live.drops>live.count*.09&&!!file
           return result
@@ -227,7 +228,7 @@ export class Processor {
     try{
       const offline=await this.enqueue({id,initial,opts,file,deep,mark,poseOnly,review})
       if(!fall)return offline
-      const useFile=offline.stopCheck?.status==='unsolved'||offline.ok||!mark?.blind||!result?.events?.length||offline.events?.length
+      const useFile=hasStopPenalty(offline.stopCheck)||offline.ok||!mark?.blind||!result?.events?.length||offline.events?.length
       const chosen=useFile?offline:result
       chosen.fallback=fall;chosen.liveInfo=result?.info
       chosen.alternative=trace(useFile?result:offline)

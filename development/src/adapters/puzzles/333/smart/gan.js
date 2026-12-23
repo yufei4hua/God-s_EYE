@@ -1,3 +1,4 @@
+import {missingTurn} from '../vision/stop.js'
 import {SmartState,inverse,SOLVED} from './smart-state.js';
 
 // 智能模式独立采集。普通模式既不装载蓝牙库，也不向解算进程提供设备动作。
@@ -105,6 +106,7 @@ export class Gan {
     this.events=[];
     const inspection=this.inspection.filter(e=>e.at<this.t0).map(e=>({move:e.move,ms:e.at-this.t0}));
     this.cancelObservation();
-    return {moves:inspection.concat(moves),issues:[...issues]};
+    const missing=issues.size===1&&issues.has('unsolved')?missingTurn(this.state.facelets):null
+    return {moves:inspection.concat(moves),issues:[...issues],plus2:!!missing,missing};
   }
 }

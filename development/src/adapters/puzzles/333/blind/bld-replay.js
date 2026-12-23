@@ -56,7 +56,7 @@ export function blindModel(box,screen,path,times,media,changed){
     panel.dataset.scheme=scheme.top+scheme.front
     panel.dataset.turn=playing||''
     codes.setAttribute('aria-pressed',String(letters))
-    stage.textContent=event?.setup?'起手调整':final?(data.complete?'已复原':'已到最后一组'):groupTitle(ch)
+    stage.textContent=event?.setup?'起手调整':final?(data.missing?'还差一步 · +2':data.complete?'已复原':'已到最后一组'):groupTitle(ch)
     note.textContent=playing?'下一步 '+(event.label||playing):codeTitle(scheme)
     viewer.render({state:states[index],move:playing,amount,letters,
       reverseHalf:event?.displayQuarter?.endsWith("'"),highlight:highlights.get(ch)??[],guide:!ch||ch.kind==='other'})

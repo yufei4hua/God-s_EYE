@@ -1,3 +1,4 @@
+import {scoreMs} from '../core/score.js'
 // 计时数字的笔画采用圆角等宽轨迹，在计时过程中只替换变化的字符。
 export const $ = id => document.getElementById(id);
 export function el(tag, cls, text) {
@@ -107,7 +108,7 @@ export function cube(state,flat=false,order=3) {
   return s;
 }
 export function trend(rows) {
-  const values=rows.filter(r=>!r.dnf).slice(0,30).reverse().map(r=>r.duration_ms);
+  const values=rows.filter(r=>!r.dnf).slice(0,30).reverse().map(scoreMs);
   if(values.length<3) return null;
   const max=Math.max(...values),min=Math.min(...values);
   const points=values.map((v,i)=>[5+i*150/(values.length-1),43-35*(v-min)/Math.max(1,max-min)]);

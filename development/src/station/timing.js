@@ -1,7 +1,9 @@
+import {scoreMs,plusTwo} from '../core/score.js'
 export function clock(ms,precision=3) {
   if(ms===Infinity)return 'DNF';
   if(ms==null || !Number.isFinite(ms))return '—';
-  const ticks=Math.floor(Math.max(0,ms)/(10**(3-precision)));
+  // 导入时间相减可能得到 1533.9999999999998 毫秒，消除浮点尾差后仍按位截断。
+  const ticks=Math.floor((Math.max(0,ms)+1e-9)/(10**(3-precision)));
   const unit=10**precision;
   const min=Math.floor(ticks/(60*unit));
   const sec=Math.floor(ticks/unit)%60;
@@ -9,7 +11,7 @@ export function clock(ms,precision=3) {
 }
 export function trimmed(rows,n) {
   if(rows.length<n)return null;
-  const values=rows.slice(0,n).map(r=>r.dnf?Infinity:r.duration_ms).sort((a,b)=>a-b);
+  const values=rows.slice(0,n).map(r=>r.dnf?Infinity:scoreMs(r)).sort((a,b)=>a-b);
   const off=Math.ceil(n*.05);
   return values.slice(off,-off).reduce((s,x)=>s+x,0)/(n-2*off);
 }
@@ -21,6 +23,7 @@ export function statusText(label,tps) {
 }
 export function badge(r) {
   if(r.pending)return ['补交中','busy'];
+  if(plusTwo(r))return ['+2','warning'];
   if(r.wrong)return ['打乱错误','warning'];
   if(r.analysis==='ready'){
     if(r.source==='smart')return ['智能复盘','good'];

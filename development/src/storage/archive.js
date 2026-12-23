@@ -56,15 +56,18 @@ async function recover(source,sub=false){
     return row
   }
   const gate=source.stopCheck
-  if(['pending','assumed','unsolved','match','manual'].includes(gate?.status))
+  if(['pending','assumed','unsolved','plus2','match','manual'].includes(gate?.status))
     row.stopCheck={status:gate.status==='pending'?'assumed':gate.status,
       seen:Number.isInteger(gate.seen)?Math.max(0,Math.min(54,gate.seen)):0,partial:!!gate.partial,
       conflicts:Number.isSafeInteger(gate.conflicts)?Math.max(0,gate.conflicts):0}
+  if(row.stopCheck?.status==='plus2'&&Array.isArray(gate.corrections)&&gate.corrections.length<=18&&
+      gate.corrections.every(m=>typeof m==='string'&&/^[URFDLB](2|')?$/.test(m)))
+    row.stopCheck.corrections=gate.corrections
   if(source.manualStop&&!sub&&source.stopBefore){
     const v=source.stopBefore
     const old=await recover({...source,manualStop:false,stopBefore:null,result:v.result,analysis:v.analysis,
       dnf:v.dnf,stopCheck:v.stopCheck,prestart:v.prestart},true)
-    row.manualStop=true;row.stopCheck={status:'manual'}
+    row.manualStop=true;row.stopCheck={status:gate?.status==='plus2'?'plus2':'manual'}
     const {result,dnf,stopCheck,analysis,tps,prestart}=old
     row.stopBefore={result,dnf,stopCheck,analysis,tps,prestart}
   }
@@ -74,6 +77,8 @@ async function recover(source,sub=false){
     assert(Number.isSafeInteger(source.prestart.count)&&source.prestart.count>0,'起表前动作数无效')
     row.dnf=true;row.prestart={count:source.prestart.count}
   }
+  // 手动对已有完整复原加罚时，原手序仍须按原终点校验。
+  const gateForPath=row.manualStop&&row.stopBefore?.result?.ok&&source.result?.final===solved?null:row.stopCheck
   if(source.mode==='blind'){
     row.scheme=validScheme(source.scheme)
     row.dnf=!!row.prestart||row.stopCheck?.status==='unsolved'
@@ -91,11 +96,11 @@ async function recover(source,sub=false){
         }
         return v
       })
-      const complete=source.result.ok===true&&row.stopCheck?.status!=='unsolved'
-      row.result=analyzeBlind(row.initial,valid,row.scheme,{complete})
+      const complete=source.result.ok===true&&gateForPath?.status!=='unsolved'&&gateForPath?.status!=='plus2'
+      row.result=analyzeBlind(row.initial,valid,row.scheme,{complete,gate:gateForPath})
       restoreView(row,source)
-      row.analysis=complete?'ready':row.result.events.length?'partial':'failed'
-      if(complete)row.tps=duration_ms?valid.length*1000/duration_ms:null
+      row.analysis=row.result.ok?'ready':row.result.events.length?'partial':'failed'
+      if(row.result.ok)row.tps=duration_ms?valid.length*1000/duration_ms:null
     }else if(source.result){
       row.analysis='failed';row.result={ok:false,reason:'备份中没有完整手序。'}
     }
@@ -104,6 +109,11 @@ async function recover(source,sub=false){
   if(row.stopCheck?.status==='unsolved'){
     row.analysis='skipped';row.dnf=true
     row.result={ok:false,reason:'拍表时未复原，判为 DNF。'}
+    return row
+  }
+  if(row.stopCheck?.status==='plus2'&&!source.result?.ok){
+    row.analysis='skipped'
+    row.result={ok:false,reason:'停表时还差一步，无完整复原手序。'}
     return row
   }
   if(source.dnf&&!row.manualStop)assert(row.prestart?.count,'DNF 缺少判定依据')
@@ -118,10 +128,10 @@ async function recover(source,sub=false){
     })
     const ph=source.result.phases
     const face=ph?.manual&&typeof ph.bottom==='string'&&ph.bottom.length===1&&faces.includes(ph.bottom)?ph.bottom:null
-    const phases=await analyze(row.initial,events,duration_ms,face,undefined,source.result.info?.hz)
+    const phases=await analyze(row.initial,events,duration_ms,face,undefined,source.result.info?.hz,gateForPath)
     row.tps=phases.tps
     row.analysis='ready'
-    row.result={ok:true,events,phases,final:solved}
+    row.result={ok:true,events,phases,final:phases.unfinished?.final??solved}
     restoreView(row,source)
   }else if(source.analysis==='failed'||source.result?.ok===false){
     row.analysis='failed';row.result={ok:false,reason:'原记录未解出完整手序。'}

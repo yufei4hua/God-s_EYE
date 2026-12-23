@@ -1,3 +1,4 @@
+import {hasStopPenalty} from '../../../core/score.js'
 import {parallelCPU} from './vision/parallel.js'
 import {calibrateYellowWhite} from './vision/yellow-white.js'
 import {encodePoints,passLog} from './vision/diagnostics.js'
@@ -107,8 +108,10 @@ class Clip {
     if(pointsOnly)return {info}
     const gateStart=tick()
     const blind=!!mark?.blind
-    if(blind&&mark.estimated)mark={...mark,at:this.times.at(-1),slack:0}
-    const stopCheck=mark?stopVerdict(checkStop(this.times,this.rows,row=>engine.grid(row),mark),mark.manual):null
+    if(mark?.estimated)mark={...mark,at:this.times.at(-1),slack:0}
+    let stopCheck=mark?stopVerdict(checkStop(this.times,this.rows,row=>engine.grid(row),mark),mark.manual):null
+    // 普通录像缺少起停标记时只防止补入片尾缺少的一步，不根据片尾新增 DNF。
+    if(!blind&&mark?.estimated&&stopCheck.status!=='plus2')stopCheck=null
     info.gateMs=tick()-gateStart
     if(!blind&&stopCheck?.status==='unsolved'){
       info.search=0;info.wall=tick()-this.started;info.memory=engine.w.memory.buffer.byteLength
@@ -116,11 +119,19 @@ class Clip {
     }
     const before=tick()
     const progress=(label,done,total)=>emit('progress',{label:this.review?'复查 · '+label:label,done,total})
-    const cut=blind?this.times.findLastIndex(t=>t<=mark.at+mark.slack/1000+.00001)+1:n
-    if(cut<4)throw Error('停表前没有足够的有效帧')
-    let result=engine.solve(cut<n?this.rows.slice(0,cut):this.rows,hz,initial,progress,deep,false,
-      blind?{mark,gate:stopCheck,times:this.times}:null)
-    if(!blind&&!result.ok&&this.review==='geometry'&&deep){
+    const penalty=stopCheck?.status==='plus2'?stopCheck:null
+    const cut=blind||penalty?this.times.findLastIndex(t=>t<=mark.at+mark.slack/1000+.00001)+1:n
+    let result
+    try{
+      if(cut<4)throw Error('停表前没有足够的有效帧')
+      result=engine.solve(cut<n?this.rows.slice(0,cut):this.rows,hz,initial,progress,deep,false,
+        blind?{mark,gate:stopCheck,times:this.times}:null,false,penalty)
+    }catch(error){
+      if(!penalty)throw error
+      // 搜索失败不改变已经由停表画面确定的 +2。
+      result={ok:false,reason:error.message}
+    }
+    if(!blind&&!penalty&&!result.ok&&this.review==='geometry'&&deep){
       const light=info.light=warmStats(this.rows)
       if(light.retry){
         const start=tick()
@@ -195,7 +206,7 @@ async function video(file,opts,initial,deep,mark,poseOnly=false,pointsOnly=false
       if(clip.review&&tracker.i!==tracker.times.length)throw Error('原片复查帧数不一致')
       const out=await clip.finish(initial,deep,mark,poseOnly,pointsOnly)
       if(poseOnly)return out
-      if(!clip.review||out.ok||out.stopCheck?.status==='unsolved')clips.set(out,clip)
+      if(!clip.review||out.ok||hasStopPenalty(out.stopCheck))clips.set(out,clip)
       out.info.decoded=decoded
       out.info.stride=step
       return out
@@ -205,7 +216,7 @@ async function video(file,opts,initial,deep,mark,poseOnly=false,pointsOnly=false
     if(poseOnly)return primary
     if(pointsOnly)return attach(primary,clips.get(primary),'recomputed')
     // 仅在离线深搜失败时重定位。手选框和已经复原的路径不改动。
-    if(primary.stopCheck?.status==='unsolved'||primary.ok||!deep||opts.roi||mark?.blind&&primary.events?.length)return attach(primary,clips.get(primary))
+    if(hasStopPenalty(primary.stopCheck)||primary.ok||!deep||opts.roi||mark?.blind&&primary.events?.length)return attach(primary,clips.get(primary))
     const before=tick()
     const passes=[primary]
     let issue
@@ -228,7 +239,7 @@ async function video(file,opts,initial,deep,mark,poseOnly=false,pointsOnly=false
       else{
         const extra=await decode(clip)
         passes.push(extra)
-        if(!extra.ok&&extra.stopCheck?.status!=='unsolved'){
+        if(!extra.ok&&!hasStopPenalty(extra.stopCheck)){
           // 不缓存全片像素。用预测格心校正候选框，再按同一时间轴从原片取样。
           const t=tick()
           const boxes=geometryPath(tracker.boxes,clip.rows,hz,tracker.scale.pad)
@@ -242,7 +253,7 @@ async function video(file,opts,initial,deep,mark,poseOnly=false,pointsOnly=false
         }
       }
     }catch(e){issue=e?.message||'复查未完成'}
-    const answer=passes.find(p=>p.stopCheck?.status==='unsolved')||passes.find(p=>p.ok)||primary
+    const answer=passes.find(p=>hasStopPenalty(p.stopCheck))||passes.find(p=>p.ok)||primary
     const all=passes.map(p=>p.info)
     const info={...answer.info}
     info.review={firstMs:primary.info.wall,extraMs:tick()-before,ok:answer.ok,issue,

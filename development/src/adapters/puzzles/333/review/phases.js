@@ -1,5 +1,6 @@
 import {frameInterval,timePhases} from './phase-timing.js'
-import {stopVerdict} from '../vision/stop-rule.js'
+import {missingTurn} from '../vision/stop.js'
+import {stopVerdict,overrideFor} from '../vision/stop-rule.js'
 import physics from '../../../../vendor/min2phase.js'
 
 export const faces='URFDLB'
@@ -66,17 +67,27 @@ function milestones(states,moves,bottom,layout){
   return {top,bottom,x,f,oll,auf,slots,included,score,eo:rows[f].eo}
 }
 
-// 分段只使用已经通过 54 格复原校验的手序。与原训练台共用槽位表和 ZB 手序指纹。
-export async function analyze(initial,events,duration,bottom=null,tables=globalThis.GE_PHASES,hz){
+// 仅在明确判为 +2 时允许差一步的末态。分段边界可参照还原位置，计数和时间只来自实际手序。
+export async function analyze(initial,events,duration,bottom=null,tables=globalThis.GE_PHASES,hz,gate=null){
   const states=[initial], moves=events.map(e=>e.move)
   if(!events.length||!(duration>=0))throw Error('没有有效手序或计时')
   for(const move of moves)states.push(physics.applyMove(states.at(-1),move))
-  if(initial===solved||states.at(-1)!==solved)throw Error('手序从打乱出发未能复原')
-  const choices=Array.from(faces,b=>milestones(states,moves,b,tables.layouts[b])).sort((a,b)=>a.score-b.score)
+  const final=states.at(-1)
+  const missing=gate?.status==='plus2'?missingTurn(final,gate):null
+  if(initial===solved||(gate?.status==='plus2'?!missing:final!==solved))throw Error('手序从打乱出发未能复原')
+  const path=missing?[...moves,missing]:moves
+  if(missing)states.push(solved)
+  const choices=Array.from(faces,b=>milestones(states,path,b,tables.layouts[b])).sort((a,b)=>a.score-b.score)
   const c=choices.find(o=>o.bottom===bottom)||choices[0]
   const {x,f,oll,auf,top,included,slots}=c
   const chapters=[]
   function add(name,start,end,note='',extra={}){
+    if(missing&&end>moves.length&&start<=moves.length){
+      note='未完成 · 差一步'
+      extra={...extra,incomplete:true,tag:''}
+    }
+    start=Math.min(start,moves.length)
+    end=Math.min(end,moves.length)
     const steps=end-start
     if(steps<0)throw Error('阶段先后顺序有误')
     chapters.push({name,start,end,steps,note:!steps&&!note?'Skip':note,
@@ -89,20 +100,20 @@ export async function analyze(initial,events,duration,bottom=null,tables=globalT
   for(let i=0;i<4;i++){
     const {end,slot}=slots[i]
     let tag='',note=slots[i].note||(prev===end?'与上一对同步':'')
-    if(i===3&&end>prev&&c.eo){
+    if(i===3&&end<=moves.length&&end>prev&&c.eo){
       if(await matches('zbls',events.slice(prev,end),top,tables))tag='ZBF2L / ZBLS'
       else note='末槽后顶棱已定向'
     }
     add('F2L '+(i+1),prev,end,note,{slot,tag})
     prev=end
   }
-  const single=f<oll&&oll===auf&&c.eo
+  const single=oll<=moves.length&&f<oll&&oll===auf&&c.eo
   if(single&&await matches('zbll',events.slice(f,auf),top,tables))add('ZBLL',f,auf,'手序和局面匹配')
   else{add('OLL',f,oll,single?'疑似一段完成末层':'');add('PLL',oll,auf)}
-  add('AUF',auf,moves.length,auf===moves.length?'无需调整':'')
+  add('AUF',auf,path.length,auf===path.length?'无需调整':'')
   add('收尾',moves.length,moves.length,'末步至停表')
   if(chapters.reduce((sum,q)=>sum+q.steps,0)!==moves.length)throw Error('分段步数不一致')
-  return timePhases({chapters,bottom:c.bottom,htm:moves.length,manual:!!bottom,
+  return timePhases({chapters,...(missing?{unfinished:{final,missing}}:{}),bottom:c.bottom,htm:moves.length,manual:!!bottom,
     ambiguous:!bottom&&(choices[1].score-choices[0].score<2||x>Math.max(16,moves.length*.56)),
     templates:tables.cases.version},events,duration,hz)
 }
@@ -156,14 +167,23 @@ export async function finish(row,answer){
     recorded.sync={start,estimated:true}
   }else{
     recorded.check=row.verification?.status||inspection(answer.times,answer.support,start)
-    const gate=recorded.stopCheck=stopVerdict(answer.stopCheck,row.manualStop)
-    if(gate.status==='unsolved'){
-      recorded.dnf=true
-      recorded.analysis='skipped'
-      output.ok=false
-      output.reason='连续多帧有明显混色。若确认拍表时已复原，可手动核验通过。'
-      return recorded
-    }
+  }
+  // 重新识别估时录像时也要清掉上一次的片尾判定。
+  const gate=recorded.stopCheck=row.estimated&&!answer.stopCheck&&!row.manualStop?
+    null:stopVerdict(answer.stopCheck,overrideFor(row))
+  if(gate?.status==='plus2'&&(!ok||!events.length||
+    !missingTurn(events.reduce((s,e)=>physics.applyMove(s,e.move),row.initial),gate))){
+    recorded.analysis='skipped'
+    output.ok=false
+    output.reason=(reason||'未找到与停表末态一致的手序')+'，请查看原片或重新解算。'
+    return recorded
+  }
+  if(!row.estimated&&gate?.status==='unsolved'){
+    recorded.dnf=true
+    recorded.analysis='skipped'
+    output.ok=false
+    output.reason='连续多帧有明显混色。请对照录像核验停表状态。'
+    return recorded
   }
   if(!ok)return recorded
   for(let i=0;i<events.length;i++){
@@ -175,8 +195,8 @@ export async function finish(row,answer){
   if(check)output.tailCaution=check
   output.events=events
   if(events.length&&answer.viewTrace)output.viewTrace=answer.viewTrace
-  output.final=solved
-  output.phases=await analyze(row.initial,events,duration)
+  output.phases=await analyze(row.initial,events,duration,null,undefined,info.hz,gate)
+  output.final=output.phases.unfinished?.final??solved
   recorded.tps=output.phases.tps
   return recorded
 }

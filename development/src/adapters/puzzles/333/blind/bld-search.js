@@ -1,10 +1,10 @@
 // 明确未复原时只解码前向候选。其余可用终态校验，不调用普通模式的补尾。
 import {moves} from './bld-cube.js'
-export function searchBlind({w,a,start,cam,local,n,hz,events,stat,checks,fit,deep,progress,complete,sample}){
+export function searchBlind({w,a,start,cam,local,n,hz,events,stat,checks,fit,deep,progress,complete,sample,accept}){
   const attempts=[]
   let best=null
   for(const p of deep?[0,1,2]:[0,1]){
-    progress(complete?'盲拧 · 校验整段手序':'盲拧 · 正向追踪',p+1,deep?3:2)
+    progress(accept?'+2 · 正向追踪':complete?'盲拧 · 校验整段手序':'盲拧 · 正向追踪',p+1,deep?3:2)
     const before=performance.now()
     fit(p===1?9:24)
     a.f32(stat,8).fill(0)
@@ -21,6 +21,7 @@ export function searchBlind({w,a,start,cam,local,n,hz,events,stat,checks,fit,dee
       if(!move||move==='.'||frame<0||frame>=n||frame<=(sequence.at(-1)?.frame??-1))throw Error('盲拧手序时间轴无效')
       sequence.push({move,frame})
     }
+    if(accept&&!accept(sequence))continue
     const method=complete?(code===1?'整段前向校验':'整段双向相遇'):'正向追踪'
     const track={quality:s[0],start:s[1],stride:s[2],gap:s[3],good:s[5],samples:s[6],width:s[7]}
     const rank=s[0]-.055*count/Math.max(1,s[5])
