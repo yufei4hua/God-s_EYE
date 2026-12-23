@@ -1,5 +1,5 @@
 import {plusTwo,scoreMs,hasStopPenalty} from '../core/score.js'
-import {overrideFor} from '../adapters/puzzles/333/vision/stop-rule.js'
+import {overrideFor,captureTailMs,motionTailMs} from '../adapters/puzzles/333/vision/stop-rule.js'
 import {reviewDock} from './review-dock.js'
 import {videoHealth} from '../capture/video-health.js'
 import {classic,installed,puzzleOf,puzzleId,targetOf,decoderFor,visual,samePractice} from '../core/projects.js'
@@ -327,6 +327,8 @@ async function station(){
       // 起表位置用于选择搜索帧，停表位置用于画面核验。
       const mark={start:record.sync?.start,blind:record.mode==='blind',estimated:!!record.estimated,manual:overrideFor(record),
         at:record.sync?.start+record.duration_ms/1000,slack:record.imported?35:160}
+      if(!record.imported&&!mark.blind&&!mark.estimated&&record.sync?.tailMs===captureTailMs)
+        mark.tailMs=captureTailMs
       const task=processor.submit({id,initial:record.initial,file,opts:options,live,mark})
       changed(id).catch(e=>toast(e.message))
       const result=await task
@@ -497,6 +499,7 @@ async function station(){
       }catch(e){source.result.reason=e.message}
     }
     if(recording){
+      if(recording.tailMs)source.sync.tailMs=recording.tailMs
       if(classic(source)&&visual(source)){
         source.stopCheck={status:'pending'}
         if(!recording.live)source.liveDisabled=true
@@ -559,7 +562,11 @@ async function station(){
       }
       if(camera.recording){
         finishCapture=commit
-        setTimeout(commit,410)
+        // 停表时间已由 Timer 冻结。只延长普通三阶相机的采集，沿用同一条实时识别流。
+        if(liveVision()&&mode==='standard'){
+          camera.recording.tailMs=captureTailMs
+          setTimeout(commit,Math.max(0,t+captureTailMs-performance.now()))
+        }else setTimeout(commit,motionTailMs)
       }else commit()
       setTimeout(nextTarget,0)
     }

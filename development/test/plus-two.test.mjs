@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {home,faces,applyNormalized,defaultScheme} from '../src/adapters/puzzles/333/blind/bld-cube.js'
 import {charts} from '../src/adapters/puzzles/333/vision/orientations.js'
-import {checkStop,oneTurnAway} from '../src/adapters/puzzles/333/vision/stop.js'
+import {checkStop,oneTurnAway,tailSupport,confirmedInTime} from '../src/adapters/puzzles/333/vision/stop.js'
 import {manualPatch} from '../src/adapters/puzzles/333/vision/stop-rule.js'
 import {readFileSync} from 'node:fs'
 import {animationPlan,reconstruction} from '../src/adapters/puzzles/333/review/export-path.js'
@@ -51,6 +51,29 @@ test('solved, multiple moves, transient, ambiguous and occluded frames',()=>{
   assert.notEqual(atStop([null,null,a,a,a,a],0).status,'plus2')
   assert.notEqual(stable(grid(away('R'),undefined,9)).status,'plus2')
   assert.equal(atStop([null,null,null]).status,'pending')
+})
+test('补录只复核暂时混色，需稳定多面和原容差内的完整手序',()=>{
+  const solved=grid(home),mixed=grid(applyNormalized(away('R'),'U'))
+  const times=[1,1.08,1.15,1.24,1.44,1.48,1.52,1.56]
+  const rows=[mixed,mixed,mixed,null,solved,solved,solved,null]
+  const mark={at:1,slack:160,tailMs:600}
+  const gate=checkStop(times,rows,x=>x,mark)
+  assert.equal(gate.status,'unsolved')
+  const assist=(pictures,m=mark,g=gate)=>tailSupport(times,pictures,x=>x,m,g)
+  assert(assist(rows))
+  assert(!assist(rows,{at:1,slack:160}))
+  assert(!assist(rows,mark,{status:'plus2'}))
+  assert(!assist(rows,mark,{status:'match'}))
+  assert(!assist(rows.with(4,null)))
+  assert(!assist(rows.with(4,grid(home,undefined,9))))
+  assert(!assist(rows.with(3,mixed)))
+  assert(!assist(rows.with(7,mixed)))
+  assert(!assist(rows,{...mark,tailMs:500}))
+  const trial=frame=>({ok:true,events:[{frame}]})
+  assert(confirmedInTime(trial(2),times,mark))
+  assert(!confirmedInTime(trial(3),times,mark))
+  assert(!confirmedInTime(trial(6),times,mark))
+  assert(!confirmedInTime({ok:false},times,mark))
 })
 test('the penalty is independent of raw timing, solver completion and backup',async()=>{
   const row={...base,...await finish(base,clip)}

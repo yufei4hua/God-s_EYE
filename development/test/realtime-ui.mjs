@@ -38,6 +38,13 @@ await run('render.html',async page=>{
       }
     }
   })
+  // 从真实键盘事件独立记录起停时刻，核对补录不会延长成绩。
+  await page.evaluateOnNewDocument(()=>{
+    window.marks=[]
+    for(const type of ['keydown','keyup'])window.addEventListener(type,e=>{
+      if(e.code==='Space')marks.push([type,e.timeStamp])
+    },true)
+  })
   await page.goto(pathToFileURL(resolve(process.env.GE_HTML||'dist/GodsEYE.html')).href)
   await page.waitForSelector('#engineStatus[data-state=ready]',{timeout:32000})
   await page.select('#practiceGroup','standard')
@@ -98,6 +105,7 @@ await run('render.html',async page=>{
   await space()
   await page.keyboard.press('Escape')
   await tracking()
+  const measured=[]
   for(let i=0;i<2;i++){
     await page.click('#paste')
     await page.$eval('#content textarea',(t,s)=>{t.value=s},meta.scramble)
@@ -116,6 +124,11 @@ await run('render.html',async page=>{
     await page.waitForFunction(t=>source.currentTime>=t,{polling:10,timeout:16000},meta.at)
     console.log('before stop',await page.$eval('#captureHint',e=>e.innerText))
     await space()
+    measured.push(await page.evaluate(()=>{
+      const [[up,a],[down,b]]=marks.slice(-3,-1)
+      if(up!=='keyup'||down!=='keydown')throw Error('起停按键顺序异常')
+      return {duration:b-a,stop:performance.timeOrigin+b}
+    }))
     await space() // 拍表时误触，仍应正常收尾并入库
     assert.equal(await page.$eval('body',e=>e.dataset.phase),'idle')
     await pause(1050)
@@ -141,6 +154,13 @@ await run('render.html',async page=>{
     assert.equal(row.media,'ready')
     const range=row.result.info.searchWindow
     if(i){
+      assert.equal(row.duration_ms,measured[i-1].duration)
+      assert.equal(row.stopped_at,measured[i-1].stop)
+      assert.equal(row.sync.tailMs,600)
+      const stop=row.sync.start+row.duration_ms/1000
+      assert(row.videoHealth.seconds-stop>.45,'录像补录不足 '+(row.videoHealth.seconds-stop))
+      assert(row.result.info.videoSeconds-stop>.45,'实时推理缺少补录帧')
+      assert.equal(row.stopCheck.slack,160)
       assert.equal(range.bufferMs,200)
       assert(range.offset>0)
       const poses=readPose(row.result.viewTrace)

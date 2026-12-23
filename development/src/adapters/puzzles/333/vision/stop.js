@@ -1,5 +1,6 @@
 import {applyNormalized,home,faces,invert} from '../blind/bld-cube.js'
 import {charts} from './orientations.js'
+import {motionTailMs} from './stop-rule.js'
 
 // 三阶在固定中心色系下，单次外层转动（包括半转）可达的全部末态。
 const moves=faces.flatMap(face=>['',"'",'2'].map(suffix=>face+suffix))
@@ -120,3 +121,29 @@ export function checkStop(times,rows,project,mark){
   return {...stats,status:'pending'}
 }
 
+
+// 仅在停表画面不足或有混色时复核。补录中至少三帧清晰多面一致，才尝试用其辅助定位。
+// 若原容差结束后仍有清楚的混色，不能把后续实际补拧当作帧延迟。
+export function tailSupport(times,rows,project,mark,gate){
+  if(!mark?.tailMs||!['unsolved','assumed'].includes(gate?.status))return false
+  let count=0,latest,earliest
+  for(let i=times.length-1;i>=0;i--){
+    const ms=(times[i]-mark.at)*1000
+    if(ms<=mark.slack+.001)break
+    if(ms>mark.tailMs)continue
+    const grid=project(rows[i])
+    if(!grid)continue
+    const x=inspectFacelets(grid,ms)
+    if(x.multi&&x.bad>=2)return false
+    if(ms<=motionTailMs||!x.clean||!x.multi||x.seen<12)continue
+    latest??=ms
+    earliest=ms
+    count++
+  }
+  return count>=3&&latest-earliest>=60
+}
+
+export function confirmedInTime(trial,times,mark){
+  return !!trial.ok&&!!trial.events?.length&&trial.events.every(e=>
+    times[e.frame]<=mark.at+mark.slack/1000+.00001)
+}

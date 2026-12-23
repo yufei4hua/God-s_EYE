@@ -7,7 +7,7 @@ import {finishBlind} from '../src/adapters/puzzles/333/blind/bld-finish.js'
 import phys from '../src/vendor/min2phase.js'
 const client=new LocalWorker()
 window.init=()=>client.init('auto','A')
-window.generate=async function({words=examples.join(' '),cfg=c.defaultScheme(),cut=null,hold=6,tilt=31,yaw=33,scale=.66,rate=30,mask=false,jitter=2.5}={}){
+window.generate=async function({words=examples.join(' '),cfg=c.defaultScheme(),cut=null,hold=6,tilt=31,yaw=33,scale=.66,rate=30,mask=false,stopMask=false,jitter=2.5}={}){
  const seq=c.parseMoves(words),inv=[...seq].reverse().map(c.invert).reduce(c.turn,c.identity)
  const initial=c.toPhysical(c.aligned(inv),c.basis(cfg))
  const scramble=c.parseMoves(phys.solve(initial)).reverse().map(c.invert).join(' ')
@@ -19,8 +19,9 @@ window.generate=async function({words=examples.join(' '),cfg=c.defaultScheme(),c
  const target=new BufferTarget,output=new Output({target,format:new Mp4OutputFormat({fastStart:'in-memory'})})
  const video=new VideoSampleSource({codec:'avc',bitrate:3500000,latencyMode:'quality',keyFrameInterval:1})
  output.addVideoTrack(video);await output.start()
- const lead=Math.round(rate*.9),tail=Math.round(rate*.54),N=lead+hold*expected.length+tail
- const mark={at:(N-Math.round(rate*.38))/rate,slack:160,blind:true}
+ const lead=Math.round(rate*.9),tail=Math.round(rate*(stopMask ? .76 : .54)),N=lead+hold*expected.length+tail
+ const mark=stopMask?{at:(N-Math.round(rate*.60))/rate,slack:160,tailMs:600,start:.5}:
+   {at:(N-Math.round(rate*.38))/rate,slack:160,blind:true}
  const roi={x:.5,y:.5,size:Math.min(1.3,scale*1.55)}
  for(let i=0;i<N;i++){
   const pos=(i-lead)/hold,step=Math.max(0,Math.min(Math.floor(pos),expected.length))
@@ -35,6 +36,10 @@ window.generate=async function({words=examples.join(' '),cfg=c.defaultScheme(),c
       ctx.beginPath();ctx.ellipse(320+100*x,198+20*Math.sin(i*.06),46,85,x*.13,0,Math.PI*2);ctx.fill()
     }
   }
+  if(stopMask&&i/rate>=mark.at-.12&&i/rate<mark.at+.41){
+    ctx.fillStyle='#c49478'
+    ctx.fillRect(0,0,640,360)
+  }
   const sample=new VideoSample(canvas,{timestamp:i/rate,duration:1/rate})
   await video.add(sample);sample.close()
  }
@@ -47,6 +52,8 @@ window.testCase=async function(auto=true,imported=false){
  const {file,mark,initial,expected,roi,N,cfg}=window.movie
  const opts={model:'A',locator:'auto',roi:auto?null:roi}
  const answer=await client.ask('video',{file,initial,opts,deep:true,mark:imported?{...mark,slack:35}:mark})
+ if(!mark.blind)return {ok:answer.ok,gate:answer.stopCheck,last:answer.events?.at(-1)?.sec,
+   actual:c.walk(initial,answer.events||[],cfg).steps.map(e=>e.display).join(' '),reason:answer.reason}
  const out=finishBlind({initial,scheme:cfg,sync:{start:0},duration_ms:mark.at*1000},answer)
  const b=out.result.blind
  return {ok:out.result.ok,gate:answer.stopCheck,method:answer.method,source:answer.info.locator,ms:Math.round(answer.info.wall),net:answer.info.points,

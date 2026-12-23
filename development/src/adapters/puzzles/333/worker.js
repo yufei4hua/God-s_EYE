@@ -2,7 +2,7 @@ import {hasStopPenalty} from '../../../core/score.js'
 import {parallelCPU} from './vision/parallel.js'
 import {calibrateYellowWhite} from './vision/yellow-white.js'
 import {encodePoints,passLog} from './vision/diagnostics.js'
-import {stopVerdict} from './vision/stop-rule.js'
+import {stopVerdict,motionTailMs} from './vision/stop-rule.js'
 import {geometryPath} from './vision/geometry-track.js'
 import {warmStats,rebalance} from './vision/chroma.js'
 import {ReviewTracker} from './vision/review-track.js'
@@ -15,7 +15,7 @@ import {packPose} from './vision/view-evidence.js'
 import { Tracker } from './vision/track.js'
 
 import {searchWindow} from './vision/search-window.js'
-import {checkStop} from './vision/stop.js'
+import {checkStop,tailSupport,confirmedInTime} from './vision/stop.js'
 const engine=new Engine()
 let network, current, previewTracker, previewKey, peer, liveScript, yieldMs=0
 const tick=()=>performance.now()
@@ -113,19 +113,34 @@ class Clip {
     let stopCheck=mark?stopVerdict(checkStop(this.times,this.rows,row=>engine.grid(row),mark),mark.manual):null
     // 普通录像缺少起停标记时只防止补入片尾缺少的一步，不根据片尾新增 DNF。
     if(!blind&&mark?.estimated&&stopCheck.status!=='plus2')stopCheck=null
+    const assist=tailSupport(this.times,this.rows,row=>engine.grid(row),mark,stopCheck)
     info.gateMs=tick()-gateStart
-    if(!blind&&stopCheck?.status==='unsolved'){
-      info.search=0;info.wall=tick()-this.started;info.memory=engine.w.memory.buffer.byteLength
-      return {ok:false,reason:'拍表时未复原',stopCheck,info}
-    }
     const before=tick()
     const progress=(label,done,total)=>emit('progress',{label:this.review?'复查 · '+label:label,done,total})
     const penalty=stopCheck?.status==='plus2'?stopCheck:null
-    const cut=blind||penalty?this.times.findLastIndex(t=>t<=mark.at+mark.slack/1000+.00001)+1:n
+    const until=ms=>this.times.findLastIndex(t=>t<=mark.at+ms/1000+.00001)+1
+    let cut=blind||penalty?until(mark.slack):mark?.tailMs?until(motionTailMs):n
     let result
+    // 补录只能佐证原有时限内完成的手序。若搜索把动作放进补录段，退回原窗口和原判定。
+    if(assist){
+      const extended=until(mark.tailMs)
+      try{
+        const trial=searchWindow(this.rows,this.times,extended,mark,rows=>
+          engine.solve(rows,hz,initial,progress,deep))
+        if(confirmedInTime(trial,this.times,mark)){
+          result=trial
+          cut=extended
+          stopCheck={...stopCheck,status:'assumed',tailConfirmed:true}
+        }
+      }catch(error){info.tailIssue=error.message}
+    }
+    if(!blind&&stopCheck?.status==='unsolved'){
+      info.search=assist?tick()-before:0;info.wall=tick()-this.started;info.memory=engine.w.memory.buffer.byteLength
+      return {ok:false,reason:'拍表时未复原',stopCheck,info}
+    }
     try{
       if(cut<4)throw Error('停表前没有足够的有效帧')
-      result=searchWindow(this.rows,this.times,cut,mark,rows=>
+      result??=searchWindow(this.rows,this.times,cut,mark,rows=>
         engine.solve(rows,hz,initial,progress,deep,false,
           blind?{mark,gate:stopCheck,times:this.times}:null,false,penalty))
     }catch(error){

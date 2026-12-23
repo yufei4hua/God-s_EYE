@@ -1,3 +1,7 @@
+// 现场三阶多留一段画面作末态参考。手序搜索及停表判罚的原有截止点保持独立。
+export const captureTailMs=600
+export const motionTailMs=410
+
 // 终态裁定和能否还原手序是两个独立结果。人工确认只处理停表状态，保留旧成绩的独立判罚。
 export function stopVerdict(input,manual=false){
   const gate=input??{status:'assumed'}
