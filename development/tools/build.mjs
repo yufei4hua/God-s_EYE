@@ -67,3 +67,10 @@ writeFileSync(path+'.html.tmp',html)
 renameSync(path+'.html.tmp',path+'.html')
 writeFileSync(path+'.json',JSON.stringify(report,null,2)+'\n')
 console.log(path+'.html',report.size+' bytes',report.sha256)
+// 仓库内的正式完整版只更新一个固定入口。独立源码包和实验内核构建只写 dist。
+if(classic&&!flags.length&&existsSync('original/GodsEYE.html')){
+  const release='../GodsEYE-Desktop.html'
+  writeFileSync(release+'.tmp',html)
+  renameSync(release+'.tmp',release)
+  console.log('已更新',release)
+}

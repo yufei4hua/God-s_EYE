@@ -21,6 +21,8 @@ npm run test:pressure
 
 ## 还原本机三阶完整版
 
+在本仓库的 `development/` 下直接运行 `npm run assets` 即可读取保留的 `original/GodsEYE.html`。随后运行 `npm run build:full` 会更新根目录唯一的发布入口 `GodsEYE-Desktop.html`。构建清单与测试页面放在未跟踪的 `dist/` 目录。使用独立源码包或指定实验内核时只生成 `dist/` 产物。
+
 需要获得相应资产使用权限。源码 ZIP 没有三阶模型权重。已持有本次基准发行文件的开发者可导入锁定资产。
 
 ```sh

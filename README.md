@@ -1,6 +1,6 @@
 # GodsEYE
 
-下载 [GodsEYE 桌面复盘完整版](GodsEYE-Desktop.html)，用 Chrome 或 Edge 打开即可离线计时、录像和复盘。页面内置原版 A、B、C 三套感知模型、ONNX 运行库和三阶 WebAssembly 解算器。[原版](GodsEYE.html)、[上一版 29 FPS](GodsEYE-29FPS.html) 和 [25 FPS 版](GodsEYE-25FPS.html) 仍可单独使用。
+下载 [GodsEYE 桌面复盘完整版](GodsEYE-Desktop.html)，用 Chrome 或 Edge 打开即可离线计时、录像和复盘。页面内置原版 A、B、C 三套感知模型、ONNX 运行库和三阶 WebAssembly 解算器。根目录只发布这一份新版，更新时沿用同一文件名。[原版](development/original/GodsEYE.html) 保留在开发目录中，用于提取模型和运行库。
 
 新版默认请求 1280 × 720、29 FPS，也可选择其他规格。实际分辨率和帧率以相机预览和复盘统计为准。起表前的动作保留在手序里，不会触发抢表判罚。观察期打乱核验不符只作提醒，程序仍按给定公式解算。停表未复原判定和手动标记仍然有效。旧成绩的判定不变。
 
@@ -17,8 +17,9 @@
 ## 计时与桌面复盘
 
 - 轻按空格进入观察。再次按住空格至少 0.2 秒，数字变绿后松开起表。提前松开会继续观察。盲拧没有观察阶段，直接长按空格起表。计时中按任意键停表，观察时按 Esc 取消。点击或触屏操作保持原样。
-- 窗口宽度达到 1200 像素时，停表后在右侧显示本把复盘。点历史成绩切换记录，拖动分隔线调宽度，或聚焦后按左右键微调。右上角「复盘」可收起或展开，下一把停表后自动打开。窄屏点击成绩查看弹窗。
-- 有手序时默认显示模型，三阶选手视角从左前上方看 U、L、F，初始停在起手调整之后。可逐步后退查看起手转体，也可切回原片。摄像头在选手左后方、拍到魔方 L 和 B 面时，在训练设置里选「左后」。已有成绩可在复盘内单独改机位。缺少持方证据时按原手序显示。
+- 窗口宽度达到 1200 像素时，停表后在右侧显示本把复盘。点历史成绩切换记录，拖动分隔线调宽度，或聚焦后按左右键微调。右上角「复盘」可收起或展开，下一把停表后自动打开。窄屏点击成绩查看弹窗。打开训练设置、电脑相机或数据分析会保留右侧复盘。删除当前成绩会回到上一把，删空后侧栏保持展开。
+- 有手序时默认显示模型，三阶选手视角从左前上方看 U、L、F，初始停在起手调整之后。可逐步后退查看起手转体，也可切回原片。新配置默认「左后」，适合同时拍到 L、B 两面的机位。「后」兼顾正后和偏左的旧配置，偏右斜拍可选「右后」。有持方轨迹的已有成绩可单独改机位。若对照原片发现相差一面，可在「起手」里选择实际顶色和前色。缺少持方证据时按原手序显示。
+- 连接相机后，点击「跟踪打乱」切换连续跟踪。按钮亮起表示已启用。观察时切换到打乱核验，计时及解算时暂停，结束后自动跟踪下一组。再次点击关闭，浏览器会记住选择。
 
 ## 实时识别与后台复查
 
@@ -53,10 +54,9 @@
 ```sh
 cd development
 npm ci
-npm run assets -- ../GodsEYE.html
+npm run assets
 npm run build:full
 node tools/verify.mjs GodsEYE
-cp dist/GodsEYE.html ../GodsEYE-Desktop.html
 npm run test:full
 node test/desktop-ui.mjs
 node test/cfop-ui.mjs
@@ -66,6 +66,6 @@ node test/realtime-ui.mjs
 GE_VULKAN=1 node test/benchmark.mjs
 ```
 
-生成的完整版位于 `development/dist/GodsEYE.html`。导入工具核对原文件及各项资源的 SHA-256。浏览器测试需要 Chrome 或 Edge，详见[构建说明](development/docs/BUILD.md)。
+`npm run build:full` 自动覆盖根目录的 `GodsEYE-Desktop.html`。测试用的 `development/dist/` 不提交到仓库。导入工具核对原文件及各项资源的 SHA-256。浏览器测试需要 Chrome 或 Edge，详见[构建说明](development/docs/BUILD.md)。
 
 [开发说明](development/README.md) · [适配器指南](development/docs/ADAPTERS.md) · [代码地图](development/docs/ARCHITECTURE.md) · [贡献指南](development/CONTRIBUTING.md) · [第三方声明](development/THIRD_PARTY_NOTICES.txt)
