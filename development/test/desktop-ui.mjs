@@ -11,6 +11,30 @@ await run('GodsEye-Wired-Blind.html',async page=>{
   await page.waitForSelector('#practiceGroup:enabled')
   await page.select('#practiceGroup','standard')
   await page.waitForSelector('#practiceGroup:enabled')
+  await page.click('#diagram')
+  const diagram=await page.evaluate(()=>{
+    const faces=[...document.querySelectorAll('#diagram g[data-face]')]
+    const fills=g=>[...g.querySelectorAll('rect')].slice(1).map(r=>r.getAttribute('fill'))
+    const corner=(g,x,y)=>{
+      const p=new DOMPoint(x,y).matrixTransform(g.transform.baseVal.consolidate().matrix)
+      return [p.x,p.y].map(n=>n.toFixed(2))
+    }
+    const [u,l,f]=faces
+    return {
+      faces:faces.map(g=>g.dataset.face).join(''),
+      matches:faces.every(g=>fills(g).join()===fills(document.querySelector('#content g[data-face='+g.dataset.face+']')).join()),
+      centers:faces.map(g=>fills(g)[4]),
+      top:[corner(u,0,0),corner(u,0,30),corner(u,30,30)],
+      sides:[corner(l,0,0),corner(l,30,0),corner(f,30,0)],
+      frontLeft:corner(f,0,0)
+    }
+  })
+  assert.equal(diagram.faces,'ULF')
+  assert(diagram.matches)
+  assert.deepEqual(diagram.centers,['#ffffff','#ff8c35','#0ca675'])
+  assert.deepEqual(diagram.top,diagram.sides)
+  assert.deepEqual(diagram.frontLeft,diagram.top[1])
+  await page.click('#dismiss')
   await key('Space')
   await phase('inspection')
   await key('Space',70)

@@ -66,6 +66,7 @@ await run(target,async(page,browser)=>{
     assert.equal(await page.$eval('body',e=>e.dataset.puzzle),id)
     assert.equal(await count('#formula span'),size)
     assert.equal(await count('#diagram rect'),3*(n*n+1))
+    assert.equal(await page.$$eval('#diagram g',gs=>gs.map(g=>g.dataset.face).join('')),'ULF')
     assert.equal(await count('.score'),0)
     assert.equal(await text('#trainingMode'),'普通魔方')
     assert.match(await text('.algorithm h2'),new RegExp(n+'×'+n))

@@ -82,7 +82,7 @@ export function digits(text) {
 export const colors={U:'#ffffff',R:'#eb4b48',F:'#0ca675',D:'#ffd34c',L:'#ff8c35',B:'#346bf0'};
 
 function face(state,letter,transform,order) {
-  const g=svg('g',{transform});
+  const g=svg('g',{transform,'data-face':letter});
   const pos='URFDLB'.indexOf(letter)*order*order, step=30/order;
   g.append(svg('rect',{x:-.3,y:-.3,width:30.6,height:30.6,rx:1.3,fill:'#21334c'}));
   for (let i=0;i<order*order;i++) {
@@ -93,11 +93,12 @@ function face(state,letter,transform,order) {
 }
 export function cube(state,flat=false,order=3) {
   const s=svg('svg',{viewBox:flat?'-1 -1 128 96':'-1 -1 63 68',role:'img',
-    'aria-label':flat?'白顶绿前展开图':'白顶绿前魔方'});
+    'aria-label':flat?'白顶绿前展开图':'白顶绿前魔方，显示上、左、前面'});
   if(!flat) {
-    s.append(face(state,'U','matrix(1 .48 -1 .48 30.5 1)',order),
-      face(state,'F','matrix(1 .48 0 1.15 .5 15.4)',order),
-      face(state,'R','matrix(1 -.48 0 1.15 30.5 29.8)',order));
+    // 从左前上方看。U 的左列沿 L 上边，末行沿 F 上边，三面保留原始贴纸顺序。
+    s.append(face(state,'U','matrix(1 -.48 1 .48 .5 15.4)',order),
+      face(state,'L','matrix(1 .48 0 1.15 .5 15.4)',order),
+      face(state,'F','matrix(1 -.48 0 1.15 30.5 29.8)',order));
   } else {
     for(const [letter,x,y] of [['U',1,0],['L',0,1],['F',1,1],['R',2,1],['B',3,1],['D',1,2]]) {
       s.append(face(state,letter,'translate('+x*32+' '+y*32+')',order));
