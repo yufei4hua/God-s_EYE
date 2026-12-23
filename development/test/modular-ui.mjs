@@ -35,7 +35,9 @@ await run(target,async(page,browser)=>{
     db.close()
     return {version:1,groups,records,ids}
   })
+  let nextStart=0
   const timed=async(delay=80)=>{
+    if(Date.now()<nextStart)await pause(nextStart-Date.now())
     await page.keyboard.press('Space')
     assert.equal(await page.$eval('body',e=>e.dataset.phase),'inspection')
     assert.equal(await page.$eval('#practiceGroup',e=>e.disabled),true)
@@ -43,6 +45,7 @@ await run(target,async(page,browser)=>{
     assert.equal(await page.$eval('body',e=>e.dataset.phase),'running')
     await pause(delay)
     await page.keyboard.press('Space')
+    nextStart=Date.now()+1050
   }
   await ready()
   const build=await page.evaluate(()=>GE_BUILD)

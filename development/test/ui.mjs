@@ -70,7 +70,7 @@ await run('GodsEye-Wired-Blind.html',async page=>{
  await pause(390)
  assert.equal(await page.$eval('body',e=>e.dataset.phase),'running')
  assert(await page.$eval('#practiceGroup',e=>e.disabled))
- await page.keyboard.press('Space');await pause(300)
+ await page.keyboard.press('Space');await pause(1050)
  assert.equal(await page.$$eval('.score',e=>e.length),1)
  await page.select('#practiceGroup','standard');await pause(120)
  assert.equal(await page.$$eval('.score',e=>e.length),0)

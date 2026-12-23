@@ -52,6 +52,7 @@ await run('GodsEye-Wired-Blind.html',async(page,browser)=>{
    await pause(125)
    await page.keyboard.press('Space')
    await page.waitForFunction(n=>document.querySelectorAll('.score').length===n,{timeout:3000},count+1)
+   await pause(1050)
  }
  await ready(page)
  assert.equal(await page.$('select#trainingMode'),null)

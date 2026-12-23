@@ -112,7 +112,9 @@ await run('render.html',async page=>{
     await page.waitForFunction(t=>source.currentTime>=t,{polling:10,timeout:16000},meta.at)
     console.log('before stop',await page.$eval('#captureHint',e=>e.innerText))
     await space()
-    await pause(450)
+    await space() // 拍表时误触，仍应正常收尾并入库
+    assert.equal(await page.$eval('body',e=>e.dataset.phase),'idle')
+    await pause(1050)
     assert.equal(await page.$eval('#track',b=>b.getAttribute('aria-pressed')),'true')
   }
   await page.waitForFunction(()=>document.querySelectorAll('.score').length===3&&!document.querySelector('.score .busy'),{timeout:90000})

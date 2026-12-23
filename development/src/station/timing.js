@@ -37,21 +37,25 @@ export function badge(r) {
   return [r.media==='ready'?'待解算':'回传中','busy'];
 }
 
+const cooldownMs=1000;
 export class Timer {
-  constructor(callbacks){this.fx=callbacks;this.phase='idle';this.armed=false;}
+  constructor(callbacks){this.fx=callbacks;this.phase='idle';this.armed=false;this.cooldownUntil=0;}
   ready(t){return this.armed&&t>=this.readyAt}
   down(t,holdMs=0) {
-    if(this.armed)return;
+    // 只接受截止时刻之后的新按下。冷却内按住、冷却外松开也不会起表。
+    if(this.armed||t<this.cooldownUntil)return false;
     if(this.phase==='running'){
       this.phase='idle';
+      this.cooldownUntil=t+cooldownMs;
       const payload={snapshot:this.snapshot,stopped_at:performance.timeOrigin+t,
         duration_ms:Math.max(.001,t-this.start), inspection_ms:this.start-this.observation};
       this.last=payload.duration_ms;
       this.fx.stop(payload,t);
-      return;
+      return true;
     }
     this.readyAt=t+holdMs;
     this.armed=true;
+    return true;
   }
   up(t) {
     if(!this.armed)return;

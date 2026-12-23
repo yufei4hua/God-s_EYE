@@ -1,4 +1,4 @@
-import {run} from './edge.mjs'
+import {run,pause} from './edge.mjs'
 import assert from 'node:assert/strict'
 
 await run('GodsEye-Wired-Blind.html',async page=>{
@@ -20,10 +20,20 @@ await run('GodsEye-Wired-Blind.html',async page=>{
   await phase('inspection')
   await page.keyboard.up('Space')
   await phase('running')
+  const firstScramble=await page.$eval('#formula',e=>e.textContent)
   await key('r')
+  await key('Space')
   await phase('idle')
+  await page.click('#stage')
+  await phase('idle')
+  await page.keyboard.down('Space')
   await open()
   await waitTitle(1)
+  await page.waitForFunction(old=>document.querySelector('#formula').textContent!==old,{},firstScramble)
+  await pause(1050)
+  await page.keyboard.down('Space') // 操作系统自动重复
+  await page.keyboard.up('Space')
+  await phase('idle')
   const initial=await width()
   const box=await (await page.$('#reviewGrip')).boundingBox()
   await page.mouse.move(box.x+5,box.y+55)
@@ -48,6 +58,7 @@ await run('GodsEye-Wired-Blind.html',async page=>{
     await key(stop)
     await phase('idle')
     await waitTitle(i+2)
+    await pause(1050)
   }
   assert.equal(await page.$$eval('.score',items=>items.length),5)
   const remove=async()=>{
@@ -104,6 +115,7 @@ await run('GodsEye-Wired-Blind.html',async page=>{
   await key('Space',235)
   await phase('running')
   await key('Shift')
+  await key('Space',1050)
   await phase('idle')
   await open()
   await waitTitle(1)

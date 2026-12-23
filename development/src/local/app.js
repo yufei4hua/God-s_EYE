@@ -563,8 +563,8 @@ async function station(){
   let pressed=null
   function down(input,t=performance.now()){
     if(pressed!=null||switching||modal.blocking||analysis.visible||exporting.active)return
-    if(timer.phase!=='running')pressed=input
-    timer.down(t,input==='Space'&&needsHold()?holdMs:0)
+    if(!timer.down(t,input==='Space'&&needsHold()?holdMs:0))return
+    if(timer.armed)pressed=input
     display()
   }
   function up(input,t=performance.now()){
@@ -603,11 +603,11 @@ async function station(){
   window.addEventListener('blur',release)
   $('stage').onpointerdown=e=>{
     if(e.button!==0||!e.isPrimary)return
-    $('stage').setPointerCapture(e.pointerId);e.preventDefault();down(e.pointerId)
+    $('stage').setPointerCapture(e.pointerId);e.preventDefault();down(e.pointerId,e.timeStamp)
   }
-  $('stage').onpointerup=e=>{if(e.isPrimary)up(e.pointerId)}
+  $('stage').onpointerup=e=>{if(e.isPrimary)up(e.pointerId,e.timeStamp)}
   $('stage').onpointercancel=e=>{if(pressed===e.pointerId)release()}
-  $('stage').onkeydown=e=>{if(e.key==='Enter'&&!e.repeat){down('Enter');up('Enter')}}
+  $('stage').onkeydown=e=>{if(e.key==='Enter'&&!e.repeat){down('Enter',e.timeStamp);up('Enter',e.timeStamp)}}
   function applyFilter(value){
     $('filter').value=value
     size=100
