@@ -1,5 +1,6 @@
 import {$,btn,el,icon} from '../local/ui.js'
 import {groups,pairs,rolling} from './trends.js'
+import {phaseDashboard} from './phase-dashboard.js'
 import {drawChart} from './line-chart.js'
 
 const seconds=ms=>Number.isFinite(ms)?(Math.floor(ms/10)/100).toFixed(2):ms===Infinity?'DNF':'—'
@@ -7,13 +8,24 @@ const stamp=new Intl.DateTimeFormat('zh-CN',{month:'numeric',day:'numeric',hour:
 const pressed=(node,value)=>node.setAttribute('aria-pressed',String(value))
 const value=(id,text)=>{$(id).textContent=text}
 
-export function analysisPage({openReview,back,filter}){
+export function analysisPage({openReview,back,filter,getHistory}){
   const page=$('analytics'),display=$('analysisPlots'),input=$('windowN')
   const tools=$('intervals'),tabs=$('stageGroup'),legend=$('stageLegend')
   const method=$('averageMethod'),scope=$('analysisFilter')
   let points=[],current=-1,n=5,rows=[],group='cfop',active=[],drawTotal,drawSteps
   let selectedId,priorFilter,frame=0,focusId=null,pinned=false
   const hidden=new Set()
+  const dashboard=phaseDashboard()
+  function switchTab(stats){
+    $('trendPanel').hidden=$('analysisCount').hidden=stats
+    $('phaseStats').hidden=!stats
+    pressed($('trendTab'),!stats)
+    pressed($('statsTab'),stats)
+    if(stats)dashboard(getHistory())
+    else update()
+  }
+  $('trendTab').onclick=()=>switchTab(false)
+  $('statsTab').onclick=()=>switchTab(true)
   scope.replaceChildren(...Array.from($('filter').options,option=>option.cloneNode(true)))
   scope.onchange=()=>filter(scope.value)
   $('backTimer').onclick=back
@@ -101,7 +113,7 @@ export function analysisPage({openReview,back,filter}){
     })
   }
   function render(){
-    if(page.hidden||display.hidden)return
+    if(page.hidden||display.hidden||$('trendPanel').hidden)return
     const series=active.filter(item=>!hidden.has(item.key))
     for(const item of active)pressed(item.button,!hidden.has(item.key))
     drawTotal=drawChart($('totalChart'),points,[{key:'total',label:'滑动平均',color:'#2255da',get:p=>p.value}],
@@ -149,12 +161,13 @@ export function analysisPage({openReview,back,filter}){
     }
   })
   for(const id of ['totalChart','stageChart'])resize.observe($(id))
-  function refresh(shown){
+  function refresh(shown,canCompare){
     if(page.hidden)return
     if(priorFilter!==$('filter').value)selectedId=null
     scope.value=priorFilter=$('filter').value
     rows=shown
-    update()
+    $('analysisTabs').hidden=!canCompare
+    switchTab(canCompare&&!$('phaseStats').hidden)
   }
   return {
     refresh,

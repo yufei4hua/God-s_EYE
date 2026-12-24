@@ -670,9 +670,35 @@ dialog .review-mark{display:inline-block;color:#975819;font:500 12px var(--ui)}
     <div class="analysis-wrap">
       <header class="analysis-head">
         <h2 id="analysisTitle">数据分析</h2>
+        <div class="mode" id="analysisTabs" role="group" aria-label="分析内容" hidden>
+          <button id="trendTab" aria-pressed="true">成绩趋势</button>
+          <button id="statsTab" aria-pressed="false">分段统计</button>
+        </div>
         <span id="analysisCount"></span>
         <button class="link" id="backTimer"><i data-icon="back"></i>返回计时器</button>
       </header>
+      <section id="phaseStats" hidden>
+        <div class="stats-sheet">
+          <div class="chart-title"><h3>分段统计 <small>秒</small></h3><span id="phaseCount"></span></div>
+          <p>每组 F2L 作为一个样本。选择阶段查看趋势，点右侧复盘数值可对照本把。</p>
+          <table aria-label="各阶段用时统计">
+            <thead><tr><th>阶段</th><th>样本</th><th>均值 μ</th><th>标准差 σ</th><th>历史趋势</th></tr></thead>
+            <tbody id="phaseMetrics"></tbody>
+          </table>
+        </div>
+        <div class="stats-sheet">
+          <div class="chart-title"><h3 id="bandName"></h3><span id="bandLegend">近 20 把均值　 ±1σ</span></div>
+          <div class="band-readout"><span id="bandValue"></span><span id="bandReference" hidden></span></div>
+          <div class="plot" id="bandChart" aria-label="滚动均值与标准差，左右方向键切换成绩"></div>
+        </div>
+        <details class="analysis-help">
+          <summary>统计口径</summary>
+          <p>统计当前练习分组全部有完整分段的有效复原，不受列表筛选影响。剔除估时、打乱错误、DNF 和 +2。表格使用总体标准差。曲线每点取截至该把的最近 20 把，不足时使用已有记录。浅色范围为均值上下一个标准差，最低为零。</p>
+          <p>跳过的阶段不填零，实际零停滞保留。Cross 和 AUF 只算执行，CF、OP 小计含停滞。合并阶段及其停滞不入样本。只有普通十字加四个独立对、完整独立的 OLL 和 PLL 才分别计入 CF、OP 样本。</p>
+          <p>复盘比较剔除本把。XC 按十字加一对，XXC 加两对，同步完成多对按实际对数，ZBLL 按 OLL 加 PLL，均值和方差分别相加。共用的一次停滞只比较一次。样本不足两项或标准差为零时不高亮。</p>
+        </details>
+      </section>
+      <div id="trendPanel">
       <div class="analysis-tools">
         <select id="analysisFilter" aria-label="分析范围"></select>
         <select id="averageMethod" aria-label="平均方式"><option value="ao">去极值平均</option><option value="mean">算术平均</option></select>
@@ -717,6 +743,7 @@ dialog .review-mark{display:inline-block;color:#975819;font:500 12px var(--ui)}
           <p>分步只取同一组内带分段时间的有效复盘，按各步实际样本求算术平均。DNF、无录像且无手序、缺失的分段都不补零。明确跳过或同步完成的步骤单独耗时为 0。</p>
           <p>Cross 包含 XC、XXC 和 XXXC。ZBLL 单列。F2L 按完成顺序分组。各阶段只统计执行时间，收尾是最后一步到停表的间隔。</p>
         </details>
+      </div>
       </div>
     </div>
   </section>

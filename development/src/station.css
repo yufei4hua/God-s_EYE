@@ -213,3 +213,90 @@ body:not([data-puzzle="333"]) :is(.stage-analysis,.analysis-help p:nth-last-chil
   .phase-summary strong{font-size:clamp(13px,4.7cqw,16px)}
   .phase-panel>.review-row h3{font-size:16px}
 }
+
+/* 分段统计共用数据分析页的导航和横轴。侧栏拖宽后按主区域实际宽度排版。 */
+#phaseStats{container:stats / inline-size;margin-top:18px}
+.stats-sheet{border:1px solid var(--line);border-radius:14px;padding:14px clamp(10px,2.7cqw,22px);margin-bottom:16px;
+  color:#243954;background:#fff;box-shadow:0 3px 12px #20305005;font-variant-numeric:tabular-nums}
+.stats-sheet .chart-title{justify-content:space-between;gap:4px 10px}
+.stats-sheet .chart-title span,.stats-sheet p,#bandValue{font-size:12px;line-height:1.55;color:#637590}
+.stats-sheet table{width:100%;border-collapse:collapse;table-layout:fixed;margin-top:9px;text-align:right;font-size:14px}
+.stats-sheet th,.stats-sheet td{padding:0 6px;border-bottom:1px solid #e8edf4;height:37px}
+.stats-sheet th{font-weight:500;color:#687b95;font-size:12px;height:30px}
+.stats-sheet tr>:first-child{width:24%;text-align:left;padding-left:10px}
+.stats-sheet th:nth-child(2){width:12%}
+.stats-sheet tr>:last-child{width:30%;text-align:center}
+.stats-sheet tbody tr{cursor:pointer}
+.stats-sheet tbody tr:last-child td{border-bottom:0}
+.stats-sheet tbody tr:hover{background:#f6f8fc}
+.stats-sheet tr:has([aria-pressed=true]){background:#edf4ff}
+.stats-sheet tr:has([aria-pressed=true]) td:first-child{box-shadow:inset 3px 0 #346bd7;color:var(--blue)}
+.stats-sheet td button{font-weight:600;white-space:nowrap;display:flex;align-items:center;width:100%;height:100%;text-align:left}
+.stats-sheet td small{margin-left:5px;font-weight:450;font-size:12px}
+.stats-sheet td i{width:7px;height:7px;border-radius:50%;margin-right:8px}
+.stats-sheet td:nth-child(2),.stats-sheet td:nth-child(4){color:#647995}
+.stats-sheet td:nth-child(3){font-weight:600}
+.stats-sheet td svg{display:block;width:100%;max-width:290px;height:30px;margin:auto}
+#bandLegend{display:flex;align-items:center;gap:6px}
+#bandLegend:before{content:'';display:block;width:22px;height:12px;background:linear-gradient(#dae7ff 42%,#3268cc 42% 60%,#dae7ff 60%)}
+#bandValue{min-height:20px;margin-top:4px}
+#phaseStats .analysis-help summary{max-width:100%}
+@container stats (max-width:540px){
+  .stats-sheet th,.stats-sheet td{padding:0 3px;font-size:12px}
+  .stats-sheet th{font-size:11px}
+  .stats-sheet tr>:first-child{width:25%;padding-left:6px}
+  .stats-sheet tr>:last-child{width:25%}
+  .stats-sheet td i{display:none}
+  .stats-sheet td small{font-size:11px;margin-left:3px}
+}
+@container stats (max-width:385px){
+  .stats-sheet tr>:last-child{display:none}
+  .stats-sheet tr>:first-child{width:32%}
+  .stats-sheet th:nth-child(2){width:15%}
+  .stats-sheet .chart-title span,.stats-sheet p,#bandValue{font-size:11px}
+}
+
+/* 快慢只标记对应字段，保留原来的阶段跳转和手速带。 */
+.phase-panel{position:relative}
+.phase-panel>.review-row{flex-wrap:wrap;gap:6px}
+.phase-panel .phase-threshold{margin-left:auto}
+.phase-value{display:inline-block;letter-spacing:-.25px;white-space:nowrap}
+.phase-panel [data-deviation=fast]{--ink-time:#007d68;--tint:#d9f6ec;--edge:#64bc9d}
+.phase-panel [data-deviation=slow]{--ink-time:#b14709;--tint:#ffebda;--edge:#f5aa71}
+.phase-value:is([data-deviation=fast],[data-deviation=slow]){
+  color:var(--ink-time);background:var(--tint);box-shadow:0 0 0 1px var(--edge);
+  font-weight:650;border-radius:5px;padding:2px;line-height:1.35
+}
+.phase-panel g[data-deviation=fast] rect,.phase-panel g[data-deviation=slow] rect{fill:var(--tint);stroke:var(--edge)}
+.phase-panel g[data-deviation=fast] text,.phase-panel g[data-deviation=slow] text{fill:var(--ink-time)}
+.phase-panel .phase-compare{z-index:4;max-width:calc(100% - 6px);white-space:normal}
+.phase-panel .phase-compare strong{font-size:15px}
+.phase-panel .phase-table td:nth-child(3){padding-inline:1px}
+.phase-panel .phase-table thead th:first-child{width:28%}
+.phase-panel .phase-table thead th:nth-child(3){width:20%}
+@container phases (min-width:420px){
+  .phase-value[data-deviation=fast]:before{content:'↓'}
+  .phase-value[data-deviation=slow]:before{content:'↑'}
+}
+@container phases (max-width:469px){
+  .phase-panel>.review-row select{padding:6px 5px;font-size:12px}
+  .phase-panel .phase-table thead th:first-child{width:25%}
+  .phase-panel .phase-table thead th:nth-child(3){width:22%}
+  .phase-value{font-size:.95em}
+}
+@container phases (max-width:330px){
+  .phase-panel>.review-row h3{width:100%}
+  .phase-panel .phase-threshold{margin:0}
+  .phase-panel>.review-row select{flex:1}
+  .phase-panel .phase-value{padding-inline:0}
+}
+
+.band-readout{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
+.band-reference{stroke:#8752bb;stroke-dasharray:5 4;stroke-width:1.6}
+#bandReference{font-size:12px;color:#7545a5}
+#bandReference:before{content:'';display:inline-block;width:16px;border-top:2px dashed;margin:0 6px 3px 0}
+body:has(#analytics:not([hidden]) #phaseStats:not([hidden])) .phase-panel :is(g[data-deviation],.phase-value){cursor:pointer}
+.deviation-key{display:none;gap:7px;margin-right:8px;font-weight:600}
+.phase-panel:has([data-deviation=fast],[data-deviation=slow]) .deviation-key{display:inline-flex}
+.deviation-key span:first-child{color:#007d68}
+.deviation-key span:last-child{color:#b14709}

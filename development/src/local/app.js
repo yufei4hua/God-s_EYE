@@ -15,6 +15,7 @@ import {Details,active,badge} from './details.js'
 import {finish,analyze,solved} from '../adapters/puzzles/333/review/phases.js'
 import {practiceModes,groupKey,editGroups} from '../storage/practice-groups.js'
 import {editScramble,importPanel,settingsPanel,storagePanel,groupPanel,deleteGroupPanel} from './panels.js'
+import {phaseHistory} from '../station/phase-stats.js'
 import {analysisPage} from '../station/analytics.js'
 import {filtered,eligible} from '../station/trends.js'
 import {Inspection,ScrambleProgress} from '../adapters/puzzles/333/vision/inspect.js'
@@ -167,6 +168,17 @@ async function station(){
   }
   const exporting=diagnosticSelection({store,paint,refresh,group:()=>currentGroup,
     busy:id=>inFlight.has(id)||savingMedia.has(id)})
+  // 复盘和分段统计共用当前练习组的全部历史，独立于成绩列表的临时筛选。
+  let cachedRows,cachedGroup,groupStats
+  function getHistory(){
+    if(!classic(currentGroup)||mode==='blind')return null
+    if(records!==cachedRows||currentGroup.id!==cachedGroup){
+      groupStats=phaseHistory(records.filter(r=>groupKey(r)===currentGroup.id))
+      cachedRows=records
+      cachedGroup=currentGroup.id
+    }
+    return groupStats
+  }
   function paint(){
     const filter=$('filter').value
     const group=records.filter(r=>groupKey(r)===currentGroup.id)
@@ -188,7 +200,8 @@ async function station(){
     }
     const shown=filtered(group,filter)
     const valid=shown.filter(eligible)
-    analysis.refresh(shown)
+    detail.cleanup?.setHistory?.(getHistory())
+    analysis.refresh(shown,classic(currentGroup)&&mode!=='blind')
     const clean=valid.filter(r=>!r.dnf)
     const best=clean.reduce((v,r)=>Math.min(v,scoreMs(r)),Infinity)
     const mean=clean.reduce((s,x)=>s+scoreMs(x),0)/clean.length
@@ -358,7 +371,7 @@ async function station(){
       if(saved&&!/^录像不完整/.test(e.message))toast(e.message)
     }
   }
-  detail=new Details({store,refresh,progress,processor,retry:(r,blob,o)=>run(r,blob,false,o,true),
+  detail=new Details({store,refresh,progress,processor,getHistory,retry:(r,blob,o)=>run(r,blob,false,o,true),
     cancel:id=>processor.cancel(id),inFlight,canOpen:()=>timer.phase==='idle'&&!timer.armed})
   async function importMovie({file,target,estimated,start,duration,options,groupId}){
     if(groupId!==currentGroup.id||puzzleId(target)!==puzzleId(currentGroup))
@@ -629,7 +642,7 @@ async function station(){
     $('history').scrollTop=0
     paint()
   }
-  const analysis=analysisPage({
+  const analysis=analysisPage({getHistory,
     filter:applyFilter,back:()=>analysis.show(false),
     openReview:id=>detail.show(id).catch(e=>toast(e.message))
   })

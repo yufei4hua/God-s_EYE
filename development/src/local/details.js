@@ -116,8 +116,8 @@ function stats(result,health){
   return detail
 }
 export class Details {
-  constructor({store,refresh,retry,progress,cancel,inFlight,canOpen,processor}){
-    Object.assign(this,{store,refresh,retry,progress,cancel,inFlight,canOpen,processor})
+  constructor({store,refresh,retry,progress,cancel,inFlight,canOpen,processor,getHistory}){
+    Object.assign(this,{store,refresh,retry,progress,cancel,inFlight,canOpen,processor,getHistory})
     this.measuring=new Set()
   }
   showReview(review){
@@ -296,11 +296,12 @@ export class Details {
             result.phases?.unfinished?record.stopCheck:null)
           if(this.latest!==record)return
           result.phases=phases
-          if(!demo)await this.store.update(id,{result})
+          if(!demo){await this.store.update(id,{result});await this.refresh()}
           if(this.latest===record)await this.draw(record,blob,this.cleanup?.position())
         }catch(e){warn(e.message)}
       }
       this.cleanup=player(left,right,record,this.url||false,warn,segment,resume,relative)
+      this.cleanup.setHistory?.(this.getHistory())
       if(!events.length){
         const diagram=el('div','big-net')
         diagram.append(cube(record.initial,true))

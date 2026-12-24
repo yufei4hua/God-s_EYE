@@ -10,7 +10,14 @@ function range(points,series){
   let min=Infinity,max=-Infinity
   for(const point of points)for(const item of series){
     const y=item.get(point)
-    if(Number.isFinite(y)){min=Math.min(min,y);max=Math.max(max,y)}
+    if(!Number.isFinite(y))continue
+    const delta=item.std?.(point)??0
+    min=Math.min(min,y-delta)
+    max=Math.max(max,y+delta)
+    if(Number.isFinite(item.reference)){
+      min=Math.min(min,item.reference)
+      max=Math.max(max,item.reference)
+    }
   }
   if(!Number.isFinite(min))return null
   const margin=Math.max(10,(max-min)*.08,min===max?min*.08:0)
@@ -20,6 +27,46 @@ function range(points,series){
   const order=10**Math.floor(Math.log10(raw))
   const step=[1,1.5,2,2.5,3,4,5,6,8,10].map(n=>n*order).find(n=>n>=raw)||order*10
   return {min:Math.floor(min/step)*step,max:Math.ceil(max/step)*step,step}
+}
+
+// 每段阴影单独闭合，无样本的窗口留白。
+function drawBand(root,points,item,x,y){
+  let upper=[],lower=[]
+  function close(){
+    if(!upper.length)return
+    const d='M'+upper.concat(lower.reverse()).join(' L')+' Z'
+    root.append(svg('path',{class:'std-band',fill:item.color,opacity:.17,d}))
+    upper=[];lower=[]
+  }
+  points.forEach((point,i)=>{
+    const m=item.get(point),d=item.std(point)
+    if(!Number.isFinite(m)||!Number.isFinite(d)){close();return}
+    const left=x(i).toFixed(2)+' '
+    upper.push(left+y(m+d).toFixed(2))
+    lower.push(left+y(Math.max(0,m-d)).toFixed(2))
+  })
+  close()
+}
+
+export function sparkBand(points,item){
+  const domain=range(points,[item])
+  if(!domain)return null
+  const root=svg('svg',{viewBox:'0 0 160 30',preserveAspectRatio:'none','aria-hidden':'true'})
+  const x=i=>points.length===1?80:2+156*i/(points.length-1)
+  const y=v=>28-26*(v-domain.min)/(domain.max-domain.min)
+  drawBand(root,points,item,x,y)
+  const path=[]
+  let pen=false
+  points.forEach((point,i)=>{
+    const m=item.get(point)
+    if(!Number.isFinite(m)){pen=false;return}
+    path.push((pen?'L':'M')+x(i).toFixed(2)+' '+y(m).toFixed(2))
+    if(!pen&&(!points[i+1]||!Number.isFinite(item.get(points[i+1]))))
+      root.append(svg('circle',{cx:x(i),cy:y(m),r:2,fill:item.color}))
+    pen=true
+  })
+  root.append(svg('path',{class:'plot-path',stroke:item.color,'stroke-width':1.5,d:path.join(' ')}))
+  return root
 }
 
 export function drawChart(host,points,series,emptyText,select){
@@ -58,6 +105,11 @@ export function drawChart(host,points,series,emptyText,select){
   root.append(cursor)
   const markers=[]
   for(const item of series){
+    if(item.std)drawBand(root,points,item,x,y)
+    if(Number.isFinite(item.reference)){
+      const at=y(item.reference)
+      root.append(line(left,at,right,at,'band-reference'))
+    }
     const commands=[]
     let pen=false
     for(let i=0;i<=last;i++){

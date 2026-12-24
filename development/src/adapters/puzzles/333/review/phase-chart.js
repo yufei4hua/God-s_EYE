@@ -1,3 +1,4 @@
+import {phaseHighlights} from './phase-highlights.js'
 import {el} from '../../../../station/art.js'
 
 const seconds=ms=>(ms/1000).toFixed(3)
@@ -111,6 +112,7 @@ export function phaseChart(side,table,row,jump){
   })
   side.classList.add('phase-panel')
   side.append(summary,main,breakdown,bar)
+  const highlights=phaseHighlights(side,table,row)
   let drawAt,position=0
   function tick(ms){
     position=clamp(ms,0,total)
@@ -191,13 +193,15 @@ export function phaseChart(side,table,row,jump){
         tick.classList.add('observation-step')
       }
       line(tagX+tagW/2-2,labels[i],left,cy,'#e49da2')
-      rect(tagX-tagW/2,labels[i]-9,tagW,18,'#fff3f3',5)
-      text(tagX,labels[i],seconds(seg.ms),'#c45b64',font,600)
+      const tag=svg(root,'g',{'data-pause':seg.i})
+      tag.append(rect(tagX-tagW/2,labels[i]-9,tagW,18,'#fff3f3',5),
+        text(tagX,labels[i],seconds(seg.ms),'#c45b64',font,600))
       if(b-a>36&&right-left>=34){
         text(middle,cy-8,'停滞','#af565e',font)
         text(middle,cy+8,percent(seg.ms,total),'#af565e',font-1)
       }
     })
+    highlights.labels(root)
     const minStep=total*43/(bottom-top)
     const scale=10**Math.floor(Math.log10(minStep))
     const step=[1,2,5,10].find(k=>k*scale>=minStep)*scale
@@ -263,5 +267,5 @@ export function phaseChart(side,table,row,jump){
   const observer=new ResizeObserver(draw)
   observer.observe(table)
   observer.observe(chart)
-  return {tick,close:()=>observer.disconnect()}
+  return {tick,setHistory:highlights.setHistory,close:()=>{observer.disconnect();highlights.close()}}
 }

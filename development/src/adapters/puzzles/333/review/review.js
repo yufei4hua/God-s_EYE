@@ -213,7 +213,11 @@ export function player(box,side,row,media,warn,segment,resume,relative=null){
     chart=phaseChart(side,table,row,ms=>seek(null,zero+ms/1000))
     if(chart){
       head.cells[2].append(el('span','phase-unit',' / s'))
-      side.append(el('p','note','点击阶段或拖动手速带可跳转。小计含停滞，TPS 按执行时间计算。'))
+      const note=el('p','note','点击阶段或拖动手速带可跳转。小计含停滞，TPS 按执行时间计算。')
+      const legend=el('span','deviation-key')
+      legend.append(el('span','','↓ 偏快'),el('span','','↑ 偏慢'))
+      note.prepend(legend)
+      side.append(note)
       head.cells[2].title=estimate
     }else side.append(el('p','note',estimate+'点击阶段可跳转。'))
     if(phases.spanMs>row.duration_ms+.5)side.append(el('p','note','分段合计覆盖完整手序，成绩仍以起停表为准。'))
@@ -331,6 +335,7 @@ export function player(box,side,row,media,warn,segment,resume,relative=null){
     if(video){video.removeAttribute('src');video.load();}
   };
   cleanup.position=()=>({cursor,now,speed,model:model?.active});
+  cleanup.setHistory=chart?.setHistory
   cleanup.pause=stop
   cleanup.relabel=()=>{
     keys.forEach((b,i)=>b.textContent=textOf(events[i]))
