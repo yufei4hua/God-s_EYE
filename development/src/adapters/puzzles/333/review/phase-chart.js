@@ -21,12 +21,17 @@ function lowerBound(a,t){
   return lo
 }
 
-// 横向表格按阶段等高排列，纵向手速带按真实耗时排列。仅使用原始 HTM 完成时间。
+// 横向表格按阶段等高排列，纵向手速带按真实耗时排列。手速按执行步的原始完成时间计算。
 export function phaseSeries(phases,events,duration){
   const total=phases?.spanMs
   if(!phases?.timed||!Number.isFinite(total)||total<=0)return null
   const windowMs=(duration>0?duration:total)/10
-  const moves=events.map(e=>e.ms).filter(t=>Number.isFinite(t)&&t>=0&&t<=total)
+  // 观察步保留在手序和停滞色带里，滑动统计跨过阶段边界时也不计入。
+  const observed=new Set()
+  for(const ch of phases.chapters){
+    ch.observationEnds?.forEach((_,i)=>observed.add(ch.start+i))
+  }
+  const moves=events.map(e=>e.ms).filter((t,i)=>!observed.has(i)&&Number.isFinite(t)&&t>=0&&t<=total)
   const segments=[]
   let cursor=0
   function part(i,type,ms){
@@ -180,6 +185,11 @@ export function phaseChart(side,table,row,jump){
     pauses.forEach((seg,i)=>{
       const a=y(seg.a),b=y(seg.b),cy=(a+b)/2
       rect(left,a,right-left,Math.max(.7,b-a),'#fae4e5')
+      for(const ms of chapters[seg.i].observationEnds??[]){
+        if(ms<=seg.a||ms>seg.b+.001)continue
+        const tick=line(left+1,y(ms),left+Math.min(11,(right-left)*.2),y(ms),'#c45b64',1.5)
+        tick.classList.add('observation-step')
+      }
       line(tagX+tagW/2-2,labels[i],left,cy,'#e49da2')
       rect(tagX-tagW/2,labels[i]-9,tagW,18,'#fff3f3',5)
       text(tagX,labels[i],seconds(seg.ms),'#c45b64',font,600)
