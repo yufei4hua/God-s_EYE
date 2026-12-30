@@ -38,7 +38,7 @@ export class LocalWorker {
     }
     this.worker.onerror=e=>this.close(e.message||'浏览器计算线程异常')
     this.worker.onmessageerror=()=>this.close('图片传输失败')
-    this.ready=this.ask('init',{assets:contents.files,preference,model,liveScript:liveWorker?script:null})
+    this.ready=this.ask('init',{assets:contents.files,preference,model,parallelScript:script,liveWorker})
     return this.ready
   }
   ask(type,fields={},transfer=[]){
@@ -145,9 +145,10 @@ export class Processor {
   }
   prioritize(){
     if(!this.offline.worker)return
-    // 实时队列紧张时进一步降低后台推理频率，恢复后再提速。
-    const ms=!this.lanes.some(l=>l.run)?0:this.live?.pressure||this.job?.review?180:60
-    this.offline.worker.postMessage({type:'priority',ms})
+    // 空闲时并行，采集期间只用一条离线推理线程。积压时暂停，队列回落即唤醒。
+    const active=this.lanes.some(l=>l.run)
+    const priority=!active?'idle':this.live?.pressure||this.job?.review||platform.caps.cores<4?'paused':'shared'
+    this.offline.worker.postMessage({type:'priority',priority})
   }
   begin(opts,hz){
     const lane=this.lanes.find(l=>!l.run)||(this.lanes.length<2&&this.addLane())

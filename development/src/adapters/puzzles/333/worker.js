@@ -17,9 +17,28 @@ import { Tracker } from './vision/track.js'
 import {searchWindow} from './vision/search-window.js'
 import {checkStop,tailSupport,confirmedInTime} from './vision/stop.js'
 const engine=new Engine()
-let network, current, previewTracker, previewKey, peer, liveScript, yieldMs=0
+let network, current, previewTracker, previewKey, peer, parallelScript, priority='idle', wake
 const tick=()=>performance.now()
 const emit=(type,body={})=>postMessage({type,...body})
+
+function parallel(model){
+  if(!parallelScript||priority!=='idle')return false
+  if(peer?.model!==model){
+    peer?.stop()
+    peer=parallelCPU(parallelScript,network.assets.entries,model)
+  }
+  return !!peer?.ready
+}
+
+// 同步 WASM 连续返回时，定期交还消息循环，允许实时队列通知后台暂停或恢复。
+let lastYield=0
+async function cooperate(){
+  if(tick()-lastYield>=50){
+    await new Promise(resolve=>setTimeout(resolve,0))
+    lastYield=tick()
+  }
+  while(priority==='paused')await new Promise(resolve=>{wake=resolve})
+}
 
 function markers(observation) {
   const {matrix:m}=observation, points=[]
@@ -62,7 +81,7 @@ class Clip {
     const start=tick(),batch=this.tracker.take(count)
     const t=tick();this.tracking+=t-start
     let result
-    if(this.live&&count===2&&peer?.ready&&peer.model===this.opts.model){
+    if(count===2&&parallel(this.opts.model)){
       const other=peer.predict(batch[1].rgba)
       result=await infer([batch[0]],this.opts.model)
       const pred=await other
@@ -72,8 +91,6 @@ class Clip {
       }else result.push(...await infer([batch[1]],this.opts.model))
     }else result=await infer(batch,this.opts.model)
     this.inference+=tick()-t
-    // 离线复查在批次之间让出计算资源，收到停止采集消息后恢复全速。
-    if(!this.live&&yieldMs)await new Promise(resolve=>setTimeout(resolve,yieldMs))
     this.rois.push(...batch.map(r=>r.roi))
     this.times.push(...batch.map(r=>r.stamp));this.rows.push(...result)
     const age=tick()-this.started
@@ -87,7 +104,10 @@ class Clip {
   }
   async finish(initial,deep,mark,poseOnly=false,pointsOnly=false){
     const queue=this.tracker?.frames
-    while(queue?.length)await this.drain(Math.min(this.batch,queue.length))
+    while(queue?.length){
+      if(!this.live)await cooperate()
+      await this.drain(Math.min(this.batch,queue.length))
+    }
     this.tracker=null
     const n=this.times.length
     if (n<4 || this.times.at(-1)-this.times[0]<.15)throw Error('视频中没有足够的有效帧')
@@ -106,11 +126,12 @@ class Clip {
       source:this.live?'live':'file',processing:tick()-this.started,
       points:this.rows.reduce((s,r)=>s+r.matrix.length/22,0)/n}
     if(this.parallelFrames)info.parallelFrames=this.parallelFrames
-    if(this.live&&liveScript)info.parallelIssue=peer?.reason
+    if(parallelScript&&peer?.reason)info.parallelIssue=peer.reason
     const files=network.assets.entries
     info.modelHash=files[this.opts.model+'.onnx']?.sha256
     info.engineHash=files['engine.wasm']?.sha256
     if(pointsOnly)return {info}
+    if(!this.live||this.first)await cooperate()
     const gateStart=tick()
     const blind=!!mark?.blind
     if(mark?.estimated)mark={...mark,at:this.times.at(-1),slack:0}
@@ -223,6 +244,7 @@ async function video(file,opts,initial,deep,mark,poseOnly=false,pointsOnly=false
           const stamp=Math.max(0,sample.timestamp-first)
           if(!Number.isFinite(stamp)||stamp<=last)continue
           last=stamp
+          await cooperate()
           await take(sample,stamp)
         }finally{sample.close()}
       }
@@ -310,8 +332,8 @@ async function command(msg){
       const a=new Assets(msg.assets)
       network=new Network(a)
       await Promise.all([engine.start(a),network.start(msg.preference,msg.model)])
-      liveScript=network.describe().provider==='wasm'&&msg.liveScript
-      if(liveScript)peer=parallelCPU(liveScript,msg.assets,msg.model)
+      parallelScript=network.describe().provider==='wasm'&&msg.parallelScript
+      if(msg.liveWorker)parallel(msg.model)
       return network.describe()
     }
     case 'preview':{
@@ -328,10 +350,7 @@ async function command(msg){
         session:msg.opts.session}
     }
     case 'begin':
-      if(liveScript&&peer&&peer.model!==msg.opts.model){
-        peer.stop()
-        peer=parallelCPU(liveScript,network.assets.entries,msg.opts.model)
-      }
+      parallel(msg.opts.model)
       previewTracker=null
       await network.open(msg.opts.model)
       current=new Clip(msg.opts,msg.hz,true)
@@ -365,6 +384,8 @@ async function command(msg){
       await network.open(msg.opts.model)
       return await video(msg.file,msg.opts,msg.initial,false,null,true)
     case 'video':
+      await cooperate()
+      parallel(msg.opts.model)
       await network.open(msg.opts.model)
       return await video(msg.file,msg.opts,msg.initial,msg.deep,msg.mark)
     default:throw Error('未知计算任务')
@@ -373,7 +394,8 @@ async function command(msg){
 let queue=Promise.resolve()
 onmessage=({data})=>{
   if(data.type==='priority'){
-    yieldMs=data.ms
+    priority=data.priority
+    if(priority!=='paused'){wake?.();wake=null}
     return
   }
   queue=queue.then(async()=>{

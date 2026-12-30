@@ -111,6 +111,8 @@ function stats(result,health){
   if(Number.isFinite(feedback))pair('停表至结果',ms(feedback))
   else if(Number.isFinite(wait))pair('含排队与分段',ms(wait))
   if(liveInfo)pair('流式首遍',liveInfo.frames+' 帧 · '+ms(liveInfo.wall))
+  if(info.source==='file'&&info.parallelFrames)pair('录像 CPU 并行推理',info.parallelFrames+' 帧')
+  if(info.source==='file'&&info.parallelIssue)pair('录像辅助线程','已回到单线程 · '+info.parallelIssue)
   const live=info.source==='live'?info:liveInfo
   if(live){
     if(live.parallelFrames)pair('CPU 并行推理',live.parallelFrames+' 帧')

@@ -201,3 +201,23 @@ test('续搜覆盖剩余四项策略，低帧率、高帧率及不同运动速�
     assert.deepEqual([...first,...next],searchPlan(summary,hz,true))
   }
 })
+
+test('录像推理按实时压力在并行、单线程和暂停之间切换，释放后立即恢复',async t=>{
+  const {processor:p}=setup(t)
+  const modes=[]
+  p.offline.worker={postMessage:msg=>modes.push(msg.priority)}
+  const run=p.begin(opts,29)
+  const shared=platform.caps.cores>=4?'shared':'paused'
+  assert.equal(modes.at(-1),shared)
+  await run.ready
+  for(let i=0;i<run.limit;i++)p.feed(run,{},i/29)
+  assert.equal(modes.at(-1),'paused')
+  await new Promise(resolve=>setImmediate(resolve))
+  p.feed(run,{},1)
+  assert.equal(modes.at(-1),shared)
+  p.job={review:true}
+  p.prioritize()
+  assert.equal(modes.at(-1),'paused')
+  p.cancelLive(run)
+  assert.equal(modes.at(-1),'idle')
+})

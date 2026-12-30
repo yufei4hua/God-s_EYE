@@ -1,4 +1,4 @@
-// 单文件页面不能假设 SharedArrayBuffer 可用。CPU 实时批次的两帧分别在独立
+// 单文件页面不能假设 SharedArrayBuffer 可用。CPU 批次的两帧分别在独立
 // ONNX 会话上计算，调用方仍按采集顺序解包。辅助线程只收到模型和 192×192 裁剪。
 export function parallelCPU(script,assets,model){
   if(!(navigator.hardwareConcurrency>=4)||typeof Worker!=='function')return null
