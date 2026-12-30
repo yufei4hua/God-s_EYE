@@ -7,7 +7,7 @@ import {finishBlind} from '../src/adapters/puzzles/333/blind/bld-finish.js'
 import phys from '../src/vendor/min2phase.js'
 const client=new LocalWorker()
 window.init=()=>client.init('auto','A')
-window.generate=async function({words=examples.join(' '),cfg=c.defaultScheme(),cut=null,hold=6,tilt=31,yaw=33,scale=.66,rate=30,mask=false,stopMask=false,jitter=2.5}={}){
+window.generate=async function({words=examples.join(' '),cfg=c.defaultScheme(),cut=null,inspection=.9,hold=6,tilt=31,yaw=33,scale=.66,rate=30,mask=false,stopMask=false,jitter=2.5}={}){
  const seq=c.parseMoves(words),inv=[...seq].reverse().map(c.invert).reduce(c.turn,c.identity)
  const initial=c.toPhysical(c.aligned(inv),c.basis(cfg))
  const scramble=c.parseMoves(phys.solve(initial)).reverse().map(c.invert).join(' ')
@@ -19,7 +19,7 @@ window.generate=async function({words=examples.join(' '),cfg=c.defaultScheme(),c
  const target=new BufferTarget,output=new Output({target,format:new Mp4OutputFormat({fastStart:'in-memory'})})
  const video=new VideoSampleSource({codec:'avc',bitrate:3500000,latencyMode:'quality',keyFrameInterval:1})
  output.addVideoTrack(video);await output.start()
- const lead=Math.round(rate*.9),tail=Math.round(rate*(stopMask ? .76 : .54)),N=lead+hold*expected.length+tail
+ const lead=Math.round(rate*inspection),tail=Math.round(rate*(stopMask ? .76 : .54)),N=lead+hold*expected.length+tail
  const mark=stopMask?{at:(N-Math.round(rate*.60))/rate,slack:160,tailMs:600,start:.5}:
    {at:(N-Math.round(rate*.38))/rate,slack:160,blind:true}
  const roi={x:.5,y:.5,size:Math.min(1.3,scale*1.55)}
@@ -87,4 +87,36 @@ window.benchmark=async preference=>{
   }
   return {provider:meta.provider,adapter:meta.adapter,runs}
  }finally{input.dispose();worker.close()}
+}
+
+// 用错误初态触发真实的实时失败，再用正确初态检查两次 Worker 转交后的原始观测。
+window.resumeTest=async()=>{
+  const worker=new LocalWorker(),offline=new LocalWorker()
+  const {file,initial}=window.movie
+  const input=new Input({source:new BlobSource(file),formats:ALL_FORMATS})
+  try{
+    await Promise.all([worker.init('wasm','A',true),offline.init('wasm','A')])
+    const sink=new VideoSampleSink(await input.getPrimaryVideoTrack())
+    const opts={model:'A',locator:'auto'}
+    await worker.ask('begin',{opts,hz:29})
+    for await(const sample of sink.samples()){
+      const image=sample.toVideoFrame()
+      try{await worker.ask('frame',{image,stamp:sample.timestamp},[image])}
+      finally{sample.close();image.close()}
+    }
+    const fail=await worker.ask('end',{initial:phys.fromScramble("L D F R2 D' U B2 F2 L2 R2"),reuse:true})
+    if(!fail.seed)throw Error('未进入续搜 '+JSON.stringify(fail.attempts))
+    const {seed}=fail
+    const result=await offline.ask('resume',{initial,opts,seed},seed.buffers)
+    return {ok:result.ok,detached:seed.rows[0].surface.byteLength===0,
+      steps:result.events?.length,ms:result.info?.resumeMs,first:fail.attempts.map(t=>t.name),
+      next:result.attempts.map(t=>t.name),points:result.perception?.size}
+  }finally{input.dispose();worker.close();offline.close()}
+}
+window.offlineTest=async(mark,automatic=true)=>{
+  const {file,initial}=window.movie
+  const opts={model:'A',locator:'auto'}
+  const answer=await client.ask('video',{file,initial,opts,deep:true,mark,automatic})
+  const {info,events,ok,reason,stopCheck}=answer
+  return {info,ok,reason,stopCheck,events,aligned:events?.every(e=>e.sec===answer.times[e.frame])}
 }

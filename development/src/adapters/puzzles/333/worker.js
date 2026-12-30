@@ -37,13 +37,17 @@ async function infer(batch,model){
   return batch.map(({rgba},i)=>engine.unpack(out.subarray(i*step,(i+1)*step),rgba))
 }
 class Clip {
-  constructor(opts,hz,live,review=null){
+  constructor(opts,hz,live,review=null,seed=null){
     this.opts=opts;this.hz=hz;this.live=live
     this.review=review?.refined?'geometry':review?'review':null
-    this.tracker=review||new Tracker(engine,hz,opts)
+    this.tracker=seed?null:review||new Tracker(engine,hz,opts)
     this.times=[];this.rows=[];this.rois=[]
     this.started=tick();this.batch=network.batch(live)
     this.inference=0;this.tracking=0;this.lastUpdate=0;this.lastStamp=-1
+    if(seed){
+      this.rows=seed.rows;this.times=seed.times;this.rois=seed.rois
+      this.first=seed.info
+    }
   }
   async append(image,t){
     if(t<=this.lastStamp||!Number.isFinite(t))return
@@ -82,22 +86,22 @@ class Clip {
     }
   }
   async finish(initial,deep,mark,poseOnly=false,pointsOnly=false){
-    const queue=this.tracker.frames
-    while(queue.length)await this.drain(Math.min(this.batch,queue.length))
+    const queue=this.tracker?.frames
+    while(queue?.length)await this.drain(Math.min(this.batch,queue.length))
     this.tracker=null
     const n=this.times.length
     if (n<4 || this.times.at(-1)-this.times[0]<.15)throw Error('视频中没有足够的有效帧')
     const hz=(n-1)/(this.times.at(-1)-this.times[0])
     if(hz<5||hz>125)throw Error('有效画面共 '+n+' 帧，实测 '+hz.toFixed(1)+' FPS，解算需要 5 至 125 FPS。')
     // 每遍取景独立校准，停表检查、搜索和导出使用同一组格心。
-    const calibrated=calibrateYellowWhite(this.rows)
+    const calibrated=this.first?{rows:this.rows,info:this.first.yellowWhite}:calibrateYellowWhite(this.rows)
     this.rows=calibrated.rows
     if(poseOnly){
       const obs=engine.solve(this.rows,hz,initial,label=>emit('progress',{label}),false,false,null,true)
       if(!obs.cam)throw Error(obs.reason||'画面不足以估计持方')
       return {...obs,times:this.times,hz}
     }
-    const info={...network.describe(),yellowWhite:calibrated.info,model:this.opts.model,locator:this.review||(this.opts.roi?'manual':this.opts.locator),
+    const info=this.first?{...this.first}:{...network.describe(),yellowWhite:calibrated.info,model:this.opts.model,locator:this.review||(this.opts.roi?'manual':this.opts.locator),
       frames:n,hz,videoSeconds:this.duration||this.times.at(-1),inference:this.inference,tracking:this.tracking,
       source:this.live?'live':'file',processing:tick()-this.started,
       points:this.rows.reduce((s,r)=>s+r.matrix.length/22,0)/n}
@@ -116,7 +120,7 @@ class Clip {
     const assist=tailSupport(this.times,this.rows,row=>engine.grid(row),mark,stopCheck)
     info.gateMs=tick()-gateStart
     const before=tick()
-    const progress=(label,done,total)=>emit('progress',{label:this.review?'复查 · '+label:label,done,total})
+    const progress=(label,done,total)=>emit('progress',{label:this.first?'复用实时格心 · '+label:this.review?'复查 · '+label:label,done,total})
     const penalty=stopCheck?.status==='plus2'?stopCheck:null
     const until=ms=>this.times.findLastIndex(t=>t<=mark.at+ms/1000+.00001)+1
     let cut=blind||penalty?until(mark.slack):mark?.tailMs?until(motionTailMs):n
@@ -171,6 +175,11 @@ class Clip {
     }
     info.search=tick()-before
     info.wall=tick()-this.started
+    if(this.first){
+      info.resumeMs=info.wall
+      info.wall+=this.first.wall
+      info.search+=this.first.search
+    }
     info.memory=engine.w.memory.buffer.byteLength
     if(result.events)for(const item of result.events)item.sec=this.times[item.frame]
     if(result.poses){
@@ -334,7 +343,19 @@ async function command(msg){
       if(!current)throw Error('采集已中断')
       const clip=current
       current=null
-      return attach(await clip.finish(msg.initial,false,msg.mark),clip)
+      const answer=await clip.finish(msg.initial,false,msg.mark)
+      if(msg.reuse&&!answer.ok&&!hasStopPenalty(answer.stopCheck)&&answer.attempts?.length===3){
+        // 仅短期转交原始搜索所用的格心、贴片和热图，不传原帧，不重复校色或压缩。
+        answer.seed={rows:clip.rows,times:clip.times,rois:clip.rois,info:answer.info}
+        answer.seed.buffers=clip.rows.flatMap(r=>[r.matrix.buffer,r.tiles.buffer,r.surface.buffer])
+        return answer
+      }
+      return attach(answer,clip)
+    }
+    case 'resume':{
+      const clip=new Clip(msg.opts,msg.seed.info.hz,true,null,msg.seed)
+      const answer=await clip.finish(msg.initial,'resume',msg.mark)
+      return answer.ok?attach(answer,clip):{ok:false,attempts:answer.attempts}
     }
     case 'cancel':current=null;return true
     case 'perception':
@@ -356,7 +377,10 @@ onmessage=({data})=>{
     return
   }
   queue=queue.then(async()=>{
-    try{emit('done',{id:data.id,value:await command(data)})}
+    try{
+      const value=await command(data)
+      postMessage({type:'done',id:data.id,value},value?.seed?.buffers??[])
+    }
     catch(e){
       if(data.type==='frame')current=null
       emit('error',{id:data.id,message:e?.message||String(e)})

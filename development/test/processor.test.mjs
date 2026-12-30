@@ -160,3 +160,44 @@ test('排队前的必要解算抢占低优先级复查，未触碰现场任务',
   assert.equal(p.live,live)
   p.cancelLive()
 })
+
+test('先复用实时观测，成功时无需等原片，失败时只提交一次录像解算',async t=>{
+  const {processor:p}=setup(t)
+  const calls=[]
+  let succeed=true
+  t.mock.method(LocalWorker.prototype,'ask',async function(name,args,transfer){
+    calls.push(name)
+    if(name==='end'){
+      assert(args.reuse)
+      return {ok:false,info:{source:'live'},attempts:[1,2,3],seed:{buffers:[new ArrayBuffer(16)]}}
+    }
+    if(name==='resume'){
+      assert.equal(transfer,args.seed.buffers)
+      assert.equal(this,p.offline)
+      return {ok:succeed,info:{source:'live'},attempts:[4]}
+    }
+    if(name==='video')return output('file')
+  })
+  const live=p.begin(opts,29)
+  const result=await p.submit({...job('first'),live,file:new Promise(()=>{})})
+  assert.deepEqual(result.attempts,[1,2,3,4])
+  assert.deepEqual(calls,['begin','end','resume'])
+  assert(!p.busy)
+  succeed=false
+  const next=await p.submit({...job('next'),live:p.begin(opts,29)})
+  assert.deepEqual(calls.slice(3),['begin','end','resume','video'])
+  assert.equal(next.info.source,'file')
+  assert(next.info.resumeFailedMs>=0)
+  assert(!next.seed&&!next.alternative.seed)
+})
+
+test('续搜覆盖剩余四项策略，低帧率、高帧率及不同运动速度均不重复首遍',async()=>{
+  const {searchPlan}=await import('../src/adapters/puzzles/333/vision/engine.js')
+  for(const hz of [25,29,60])for(const summary of [[.2,12,.2],[.4,8,.1],[.8,20,.05]]){
+    const first=searchPlan(summary,hz,false),next=searchPlan(summary,hz,'resume')
+    assert.equal(first.length,3)
+    assert.equal(next.length,4)
+    assert.equal(new Set([...first,...next]).size,7)
+    assert.deepEqual([...first,...next],searchPlan(summary,hz,true))
+  }
+})

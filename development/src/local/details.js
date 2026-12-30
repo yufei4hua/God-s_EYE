@@ -91,6 +91,8 @@ function stats(result,health){
   }
   if(!info)return detail
   pair('取景',({auto:'自动跟踪',manual:'固定区域',focus:'小目标跟踪',review:'全片轨迹',geometry:'格心校准'})[info.locator]+' · 平均 '+info.points.toFixed(1)+' 个格心')
+  if(info.resumeMs!=null)pair('复用实时格心','续搜成功 · '+ms(info.resumeMs))
+  if(info.resumeFailedMs!=null)pair('复用实时格心',(info.resumeIssue||'未找到完整手序')+' · '+ms(info.resumeFailedMs))
   if(info.review){
     const r=info.review
     pair('原片复查',r.ok?'找到候选手序':r.issue||'重新定位后仍未复原')

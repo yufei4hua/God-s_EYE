@@ -198,7 +198,7 @@ export class Processor {
     else run.lane.worker.ask('cancel').catch(()=>{})
     this.release(run)
   }
-  async finishLive(run,id,initial,mark){
+  async finishLive(run,id,initial,mark,deep){
     run.id=id
     this.detach(run)
     try{
@@ -209,7 +209,8 @@ export class Processor {
       }
       if(run.cancelled)throw cancelled()
       const backlog=run.unread
-      const result=await run.lane.worker.ask('end',{initial,mark})
+      const reuse=deep&&!mark?.blind&&run.drops<=run.count*.09
+      const result=await run.lane.worker.ask('end',{initial,mark,reuse})
       if(run.cancelled)throw cancelled()
       if(run.error)throw run.error
       Object.assign(result.info,{drops:run.drops,peak:run.peak,backlog})
@@ -236,7 +237,7 @@ export class Processor {
     let result,fall
     if(live){
       try{
-        result=await this.finishLive(live,id,initial,mark)
+        result=await this.finishLive(live,id,initial,mark,deep)
         if(result.ok||hasStopPenalty(result.stopCheck)){
           // 已验证的手序先返回。高跳帧录像只在后台复核，不阻塞显示。
           result.reviewNeeded=result.ok&&live.drops>live.count*.09&&!!file
@@ -249,7 +250,13 @@ export class Processor {
       }
     }
     try{
-      const offline=await this.enqueue({id,initial,opts,file,deep,mark,poseOnly,review,fall,deadline})
+      const seed=result?.seed
+      if(seed)delete result.seed
+      const offline=await this.enqueue({id,initial,opts,file,deep,mark,poseOnly,review,fall,deadline,seed})
+      if(offline.info?.resumeMs!=null&&offline.ok){
+        offline.attempts=[...result.attempts,...offline.attempts]
+        return offline
+      }
       if(!fall)return offline
       const useFile=hasStopPenalty(offline.stopCheck)||offline.ok||!mark?.blind||!result?.events?.length||offline.events?.length
       const chosen=useFile?offline:result
@@ -304,6 +311,29 @@ export class Processor {
     const {file,opts,initial,deep,mark,deadline}=job
     try{
       if(performance.now()>=deadline)throw solveTimeout
+      // 深搜复用实时输出，不占用下一把的实时线程，也不等待录像封装。
+      if(job.seed){
+        this.progress(job.id,{label:'复用实时格心 · 深度搜索'})
+        const start=performance.now()
+        try{
+          await this.offline.init(this.preference(),opts.model)
+          if(job.cancelled)return
+          this.prioritize()
+          const {seed}=job
+          job.seed=null
+          const resumed=await this.offline.ask('resume',{initial,mark,opts,seed},seed.buffers)
+          if(resumed.ok){
+            resumed.info.resumeMs=performance.now()-start
+            job.resolve(resumed)
+            return
+          }
+        }catch(e){
+          if(job.cancelled)return
+          job.resumeIssue=e.message
+          this.offline.close()
+        }
+        job.resumeMs=performance.now()-start
+      }
       if(!job.review&&!job.poseOnly)this.progress(job.id,{label:job.fall?job.fall+'，转录像解算':'准备录像解算'})
       // 只停止等待原片，封装及保存仍独立完成。下一把无需等待这把的录像。
       const blob=await Promise.race([file,new Promise((_,reject)=>{job.abort=()=>reject(cancelled())})])
@@ -319,8 +349,13 @@ export class Processor {
       catch(e){this.offline.close();throw e}
       if(job.cancelled)throw cancelled()
       this.prioritize()
-      job.resolve(await this.offline.ask(job.poseOnly?'measure':'video',
-        {file:blob.slice(0,blob.size,blob.type),opts,initial,deep,mark}))
+      const answer=await this.offline.ask(job.poseOnly?'measure':'video',
+        {file:blob.slice(0,blob.size,blob.type),opts,initial,deep,mark})
+      if(job.resumeMs!=null&&answer.info){
+        answer.info.resumeFailedMs=job.resumeMs
+        answer.info.resumeIssue=job.resumeIssue
+      }
+      job.resolve(answer)
     }catch(e){job.reject(e)}
     finally{
       this.job=null

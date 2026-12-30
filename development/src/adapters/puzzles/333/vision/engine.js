@@ -39,6 +39,14 @@ function plan([speed, mass, missing], hz) {
   return ['normal','fast','continuous','full','steady']
 }
 
+// 同一批实时格心已试过前三种策略，续搜只补齐原深搜的后四种。
+export function searchPlan(summary,hz,deep){
+  const list=plan(summary,hz)
+  if(!deep)return list.slice(0,3)
+  list.push(hz>44?'near':'sprint',hz>44?'sprint':'near')
+  return deep==='resume'?list.slice(3):list
+}
+
 export class Arena {
   constructor(wasm) { this.wasm = wasm; this.blocks = [] }
   get buffer() { return this.wasm.memory.buffer }
@@ -210,8 +218,7 @@ export class Engine {
       const summary=Array.from(a.f32(stat,5)), attempts=[]
       if(w.frame_match(start,local,n,checks))throw Error('初态核对失败')
       const support=a.f32(checks,n*3).slice()
-      const list=colorRetry?['sharp']:plan(summary,hz).slice(0,deep?5:3)
-      if(deep&&!colorRetry)list.push(hz>44?'near':'sprint',hz>44?'sprint':'near')
+      const list=colorRetry?['sharp']:searchPlan(summary,hz,deep)
       for (const name of list){
         if(penaltyGate&&length===n)break
         const profile=profiles[name]
