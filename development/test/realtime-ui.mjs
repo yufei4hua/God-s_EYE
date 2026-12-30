@@ -20,7 +20,8 @@ await run('render.html',async page=>{
   const file=resolve('assets/live29.mp4')
   writeFileSync(file,Buffer.from(data,'base64'))
   // 可选压力测试只延迟观察期首批帧的确认，录像与后续手序仍完整采集。
-  const pressure=process.env.GE_PRESSURE==='1'
+  const skipReview=process.env.GE_SKIP_REVIEW==='1'
+  const pressure=skipReview||process.env.GE_PRESSURE==='1'
   if(pressure)await page.evaluateOnNewDocument(()=>{
     window.Worker=class extends Worker{
       postMessage(msg,...rest){
@@ -133,6 +134,11 @@ await run('render.html',async page=>{
     assert.equal(await page.$eval('body',e=>e.dataset.phase),'idle')
     await pause(1050)
     assert.equal(await page.$eval('#track',b=>b.getAttribute('aria-pressed')),'true')
+    if(skipReview&&!i){
+      await page.waitForSelector('#reviewDialog .review-alerts .skip-solve',{visible:true})
+      await page.click('#reviewDialog .review-alerts .skip-solve')
+      await page.waitForFunction(()=>document.querySelector('.review-alerts').innerText.includes('已跳过原片复查'))
+    }
   }
   await page.waitForFunction(()=>document.querySelectorAll('.score').length===3&&!document.querySelector('.score .busy'),{timeout:90000})
   await tracking()
@@ -246,6 +252,7 @@ await run('render.html',async page=>{
   await page.$eval('.source-info',e=>e.scrollIntoView({block:'end'}))
   await page.screenshot({path:'assets/live29-details.png'})
   if(pressure)assert(rows[1].result.reviewRequested)
+  if(skipReview)assert(rows[1].result.backgroundReview.skipped)
   if(rows.some(row=>row.result.reviewRequested)){
     await page.waitForFunction(async()=>{
       const read=q=>new Promise((resolve,reject)=>{q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error)})

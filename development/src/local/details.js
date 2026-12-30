@@ -26,6 +26,7 @@ export function badge(r){
   if(!active(r)&&r.mode==='blind'&&r.result?.blind?.total)return [r.result.blind.total+' 组',r.dnf?'warning':'good']
   if(!active(r)&&r.stopCheck?.status==='unsolved')return ['未复原','warning']
   if(!active(r)&&!r.dnf&&r.manualStop)return ['手动通过','good']
+  if(r.analysis==='skipped'&&!r.result&&!r.dnf)return ['已跳过','quiet']
   if(!active(r)&&!r.dnf&&['pending','assumed'].includes(r.stopCheck?.status)&&!r.result?.ok)return ['按复原计','quiet']
   if(r.dnf)return [r.prestart?.count?'抢起表':'未复原','warning']
   if(r.analysis==='ready'&&!classic(r))return [r.result?.origin==='manual'?'手录 '+r.result.events.length+' 步':r.result.events.length+' 步','good']
@@ -60,6 +61,8 @@ function explain(box,record){
   }
   if(r?.fallback)warn(r.fallback+(r.info?.source==='file'?'，已用原片解算。':'。'))
   if(record.liveDisabled)warn('本把关闭了同步识别，停表后从原片开始解算。')
+  if(record.analysis==='skipped'&&!r&&!record.wrong)
+    warn('已手动跳过解算，保留原计时。'+(record.media==='ready'?'可用下方的「重新解算」再试。':''))
   if(r?.tailCaution)warn(tailMessage(r.tailCaution),'late-alert')
   if(r?.events?.some(e=>e.inferred))warn('带 * 的步骤由末层手法和画面联合推断。')
   const issue=record.media==='ready'&&record.videoHealth?.issue
@@ -116,19 +119,23 @@ function stats(result,health){
   return detail
 }
 export class Details {
-  constructor({store,refresh,retry,progress,cancel,inFlight,canOpen,processor,getHistory}){
-    Object.assign(this,{store,refresh,retry,progress,cancel,inFlight,canOpen,processor,getHistory})
+  constructor({store,refresh,retry,progress,cancel,skip,inFlight,canOpen,processor,getHistory}){
+    Object.assign(this,{store,refresh,retry,progress,cancel,skip,inFlight,canOpen,processor,getHistory})
     this.measuring=new Set()
   }
   showReview(review){
     if(!this.reviewNote)return
+    if(review)this.latest.result.backgroundReview=review
     const text=!review?'实时识别跳帧较多，已先显示实时手序。后台复查尚无结果。':
+      review.skipped?'已跳过原片复查，保留实时手序与判定。':
       review.stopCheck?.status==='plus2'?'原片复查提示停表时可能还差一步，请核对后决定是否判 +2。已保留实时判定。':
       review.stopCheck?.status==='unsolved'?'原片复查提示停表未复原，请核对录像。已保留实时判定。':
       !review.ok?'原片复查未能确认手序，已保留实时结果。':
       review.same?'原片复查与实时手序一致。':'原片复查与实时手序有差异，请核对录像。已保留实时结果。'
     this.reviewNote.textContent=text
-    this.reviewNote.className=review&&!review.same?'late-alert':'note'
+    this.reviewNote.className=review&&!review.same&&!review.skipped?'late-alert':'note'
+    const job=!review&&this.processor.videoJobs.find(j=>j.review&&j.recordId===this.id)
+    if(job)this.reviewNote.append(btn('跳过复查',()=>this.skip(job),'skip-solve'))
   }
   close(){
     this.reviewNote=null
@@ -264,13 +271,23 @@ export class Details {
     if(active(record)){
       const bar=el('progress','loader')
       const text=note('正在本地解算，可继续练习。')
-      content.append(text,bar)
-      if(this.inFlight.has(id))content.append(btn('取消计算',()=>this.cancel(id),'link'))
+      const line=el('div','solve-progress')
+      line.append(text)
+      content.append(line,bar)
+      const local=this.inFlight.has(id)
+      const cancel=btn('取消计算',()=>this.cancel(id),'link')
+      if(local)line.append(cancel)
       else text.textContent='正在另一个训练台窗口中解算。'
       this.progressUI=p=>{
+        const job=local&&this.processor.videoJobs.find(j=>j.id===id)
+        if(job&&cancel.className!=='skip-solve'){
+          cancel.className='skip-solve'
+          cancel.textContent='跳过解算'
+          cancel.onclick=()=>this.skip(job)
+        }
         if(!p)return
         if(!native){
-          text.textContent=p.label+' · '+p.done+' 帧'
+          text.textContent=p.label+(p.done!=null?' · '+p.done+' 帧':'')
           if(p.duration>0)bar.value=p.sec/p.duration
           return
         }

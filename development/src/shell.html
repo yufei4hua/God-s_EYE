@@ -103,7 +103,12 @@ body:not(.review-open) .score:first-child .value,.score[aria-current] .value{col
 #phase{font-size:15px;color:var(--muted);font-weight:500}
 #hint{display:flex;align-items:center;gap:10px;font-size:15px;margin-top:16px;color:var(--muted)}
 kbd{display:inline-flex;padding:4px 28px 5px;border:1px solid #ced8e5;box-shadow:0 3px 0 var(--line);border-radius:8px;font:500 13px var(--ui);color:var(--ink)}
-#captureHint{font-size:12px;color:var(--muted);margin-top:10px}
+.capture-line,.solve-progress{display:flex;align-items:center;gap:10px}
+.capture-line{max-width:100%;margin-top:10px}
+#captureHint{font-size:12px;color:var(--muted)}
+.skip-solve{flex:none;padding:5px 11px;border:1px solid #cad9f8;border-radius:8px;color:var(--blue);background:#f4f7ff;font-size:13px;font-weight:550;white-space:nowrap}
+.skip-solve:hover{background:var(--wash);border-color:#9bb6f1}
+.review-alerts .skip-solve{margin-left:8px}
 [data-phase=inspection] #digits,[data-phase=inspection] #phase{color:var(--blue)}
 body.ending #digits{color:var(--orange)}
 body.armed #digits{color:var(--mint)}
@@ -362,7 +367,9 @@ dialog.review.expanded{width:min(1120px,96vw);max-height:95dvh}
 #demo i{height:15px;width:15px}
 #storage{margin-left:auto;white-space:nowrap}
 #diskLabel.temporary{color:#a23e20;font-weight:600}
-#stage{touch-action:none;cursor:pointer}
+.stage{position:relative}
+#stage{position:absolute;inset:0;touch-action:none;cursor:pointer}
+#skipSolve{position:relative}
 #hint kbd{min-width:98px;justify-content:center}
 #captureHint{max-width:100%;line-height:1.4}
 #captureHint.busy{color:var(--blue)}
@@ -653,11 +660,15 @@ dialog .review-mark{display:inline-block;color:#975819;font:500 12px var(--ui)}
       <button class="primary" id="connectGan">连接 GAN</button><span id="ganStatus"></span>
       <button class="link" id="syncGan">同步</button><button class="link" id="homeGan">归位</button>
     </div>
-    <div class="stage" id="stage" role="button" tabindex="0" aria-label="观察、起表或停表">
+    <div class="stage">
+      <div id="stage" role="button" tabindex="0" aria-label="观察、起表或停表"></div>
       <div id="phase" role="status"></div>
       <div id="digits" aria-label="0.000" role="timer"></div>
       <div id="hint"></div>
-      <div id="captureHint" role="status"></div>
+      <div class="capture-line">
+        <div id="captureHint" role="status"></div>
+        <button type="button" class="skip-solve" id="skipSolve" hidden>跳过解算</button>
+      </div>
     </div>
     <div class="bottom">
       <div class="stats" id="stats"></div>

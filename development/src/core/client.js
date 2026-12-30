@@ -56,7 +56,10 @@ export class LocalWorker {
     return this.ask(type,{image,stamp,opts},[image])
   }
   close(reason='已取消本次解算') {
-    if(this.worker)this.worker.terminate()
+    if(this.worker){
+      this.worker.onmessage=this.worker.onerror=this.worker.onmessageerror=null
+      this.worker.terminate()
+    }
     if(this.url)URL.revokeObjectURL(this.url)
     this.worker=this.ready=this.url=null
     for(const {reject} of this.pending.values())reject(Error(reason))
@@ -93,6 +96,9 @@ export class Processor {
   }
   get busy(){return !!this.job||this.lanes.some(l=>l.run)}
   get offlineBusy(){return !!this.job}
+  get videoJobs(){
+    return [this.job,...this.jobs].filter(j=>j&&!j.cancelled&&!j.poseOnly)
+  }
   async load(name='A',lane=this.lanes[0]){
     if(!hasClassic())return null
     const worker=lane.worker
@@ -223,10 +229,9 @@ export class Processor {
         if(live.cancelled)throw cancelled()
         fall='实时识别未完成 · '+e.message
       }
-      this.progress(id,{label:fall+'，转录像解算'})
     }
     try{
-      const offline=await this.enqueue({id,initial,opts,file,deep,mark,poseOnly,review})
+      const offline=await this.enqueue({id,initial,opts,file,deep,mark,poseOnly,review,fall})
       if(!fall)return offline
       const useFile=hasStopPenalty(offline.stopCheck)||offline.ok||!mark?.blind||!result?.events?.length||offline.events?.length
       const chosen=useFile?offline:result
@@ -247,24 +252,25 @@ export class Processor {
   }
   enqueue(task){
     return new Promise((resolve,reject)=>{
-      const job={...task,resolve,reject}
+      const job={...task,recordId:task.review?task.id.slice('review:'.length):task.id,resolve,reject}
       const i=this.jobs.findIndex(j=>j.review)
       if(i<0||job.review)this.jobs.push(job)
       else this.jobs.splice(i,0,job)
       this.drain()
+      if(this.job!==job&&!job.review&&!job.poseOnly)this.progress(job.id,{label:'录像解算排队中'})
     })
   }
-  cancel(id){
+  cancel(id,reason=cancelled()){
     for(const {run} of this.lanes)if(run?.id===id)this.cancelLive(run)
     if(this.job?.id===id){
       this.job.cancelled=true
-      this.job.reject(cancelled())
-      if(this.job.record)this.job.abort?.()
-      else this.offline.close()
+      this.job.reject(reason)
+      this.job.abort?.()
+      if(!this.job.record)this.offline.close()
     }
     this.jobs=this.jobs.filter(q=>{
       if(q.id!==id)return true
-      q.reject(cancelled())
+      q.reject(reason)
       return false
     })
   }
@@ -274,12 +280,16 @@ export class Processor {
     const job=this.job=this.jobs.shift()
     const {file,opts,initial,deep,mark}=job
     try{
+      if(!job.review&&!job.poseOnly)this.progress(job.id,{label:job.fall?job.fall+'，转录像解算':'准备录像解算'})
+      // 只停止等待原片，封装及保存仍独立完成。下一把无需等待这把的录像。
+      const blob=await Promise.race([file,new Promise((_,reject)=>{job.abort=()=>reject(cancelled())})])
+      job.abort=null
+      if(job.cancelled)throw cancelled()
       if(job.record){
+        job.file=blob
         job.resolve(await runDecoder({job,contents:bundle(),preference:this.preference(),progress:this.progress}))
         return
       }
-      const blob=await file
-      if(job.cancelled)throw cancelled()
       if(!blob?.size)throw Error('这把缺少原片')
       try{await this.offline.init(this.preference(),opts.model)}
       catch(e){this.offline.close();throw e}

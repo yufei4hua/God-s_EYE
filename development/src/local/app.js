@@ -305,6 +305,11 @@ async function station(){
       await changed(id)
     }
   }
+  const skipped=new DOMException('已手动跳过','AbortError')
+  function skip(job){
+    // 同一成绩可以多次重算，过期按钮不能中止后一次任务。
+    if(processor.videoJobs.includes(job))processor.cancel(job.id,skipped)
+  }
   // 过载时优先交付已经复原的实时手序。复查只补充诊断，不改写成绩、判定和复盘。
   async function reviewLive(id,jobStarted,initial,file,opts,mark,result){
     let review
@@ -314,8 +319,9 @@ async function station(){
       const same=ok&&answer.events.map(e=>e.move).join(' ')===result.events.map(e=>e.move).join(' ')
       review={ok,reason,info,attempts,method,stopCheck,same}
     }catch(e){
-      if(e.name==='AbortError')return
-      review={ok:false,reason:e.message}
+      if(e===skipped)review={skipped:true}
+      else if(e.name==='AbortError')return
+      else review={ok:false,reason:e.message}
     }
     if(await store.addReview(id,jobStarted,review)){
       channel?.postMessage(id)
@@ -365,6 +371,13 @@ async function station(){
           reviewLive(id,patch.jobStarted,record.initial,file,options,mark,result).catch(e=>toast('原片复查 · '+e.message))
       }
     }catch(e){
+      if(e===skipped){
+        // 重算期间只改过任务状态和选项。跳过时原手序、判罚和录像均保持不变。
+        const patch=again?{analysis:record.analysis,options:record.options,jobStarted:record.jobStarted}:
+          {analysis:'skipped',stopCheck:record.stopCheck?.status==='pending'?{status:'assumed'}:record.stopCheck}
+        if(await store.update(id,patch)&&again)toast('已跳过重新解算，保留原结果')
+        return
+      }
       const keep=again&&record.result?.ok
       const saved=await store.update(id,keep?{analysis:'ready',options:record.options,lastRetry:{options,at:Date.now(),reason:e.message}}:
         {analysis:'failed',perception:null,result:{ok:false,reason:e.message}})
@@ -372,7 +385,7 @@ async function station(){
     }
   }
   detail=new Details({store,refresh,progress,processor,getHistory,retry:(r,blob,o)=>run(r,blob,false,o,true),
-    cancel:id=>processor.cancel(id),inFlight,canOpen:()=>timer.phase==='idle'&&!timer.armed})
+    cancel:id=>processor.cancel(id),skip,inFlight,canOpen:()=>timer.phase==='idle'&&!timer.armed})
   async function importMovie({file,target,estimated,start,duration,options,groupId}){
     if(groupId!==currentGroup.id||puzzleId(target)!==puzzleId(currentGroup))
       throw Error('练习分组已变化，请重新导入')
@@ -397,7 +410,6 @@ async function station(){
   function hint(){
     const step=timer.phase
     const record=records.find(r=>r.record_id===lastId)
-    const busy=records.find(r=>groupKey(r)===currentGroup.id&&active(r))
     $('phase').textContent=step==='inspection'?'观察':step==='running'?'计时中':timer.armed?(mode==='blind'?'松开起表':'松开进入观察'):lastId?'本次成绩':'准备就绪'
     const touch=matchMedia('(pointer:coarse)').matches
     $('hint').replaceChildren(el('kbd','',touch?'轻触':step==='running'?'任意键':'空格'),
@@ -407,10 +419,32 @@ async function station(){
       $('phase').textContent='选择成绩'
       $('hint').replaceChildren(el('kbd','','Esc'),el('span','','退出多选'))
     }
-    captureStatus(step,record,busy)
+    captureStatus(step,record)
   }
-  function captureStatus(step,record,busy){
+  let displayedJob
+  function captureStatus(step,record){
     const tip=$('captureHint')
+    let busy,job
+    if(step==='idle'){
+      // 计时区优先控制正在占用录像线程的那把，复盘区可以单独跳过排队的其他把。
+      for(const task of processor.videoJobs){
+        busy=records.find(r=>r.record_id===task.recordId&&groupKey(r)===currentGroup.id)
+        if(busy){job=task;break}
+      }
+      busy??=records.find(r=>groupKey(r)===currentGroup.id&&active(r))
+    }
+    if(job!==displayedJob){
+      // 按下和松开之间若发生任务切换，不能把这次点击交给下一把。
+      displayedJob=job
+      const button=$('skipSolve').cloneNode(false)
+      button.hidden=!job
+      if(job){
+        button.textContent=job.review?'跳过复查':'跳过解算'
+        button.title='第 '+busy.num+' 把 · '+button.textContent+'，保留成绩'
+        button.onclick=()=>skip(job)
+      }
+      $('skipSolve').replaceWith(button)
+    }
     if(step==='idle'||!camera.recording)tip.className=''
     if(step!=='idle'){
       if(mode==='smart')tip.textContent=gan.status()
@@ -431,8 +465,9 @@ async function station(){
         tip.className=rec.warning?'warning':kind
       }else tip.textContent=step==='inspection'?'仅计时 · Esc 取消':'仅计时'
     }else if(busy){
-      const p=progress.get(busy.record_id)
-      tip.textContent='第 '+busy.num+' 把 · '+(p?.label||'后台计算中')+
+      const p=job?.review?null:progress.get(busy.record_id)
+      const label=job?.review?'后台复查原片':p?.label||'后台计算中'
+      tip.textContent='第 '+busy.num+' 把 · '+label+
         (p?.duration>0?' '+Math.min(100,Math.floor(p.sec/p.duration*100))+'%':'')
       tip.className='busy'
     }else if(record&&!record.wrong&&record.stopCheck?.status==='unsolved'){
@@ -442,6 +477,8 @@ async function station(){
       tip.className='warning'
     }else if(record?.manualStop&&!record.wrong){
       tip.textContent='停表已手动核验通过'
+    }else if(record?.analysis==='skipped'&&!record.result&&!record.wrong){
+      tip.textContent='已跳过解算 · 成绩已保留'
     }else if(record&&!record.wrong&&['pending','assumed'].includes(record.stopCheck?.status)){
       tip.textContent='按复原计 · '+(record.result?.ok?'已解出手序':'未解出完整手序')
     }else if(mode==='blind'&&record?.result?.blind?.complete)tip.textContent='已校验整段 · '+record.result.blind.total+' 组 · 点击成绩复盘'
@@ -619,7 +656,7 @@ async function station(){
       }
       return
     }
-    if(!keyboard(e)||exporting.active)return
+    if(!keyboard(e)||exporting.active||e.target.matches('.skip-solve:focus-visible'))return
     if(e.target.closest('button')&&e.target.matches(':focus-visible')&&timer.phase==='idle'&&
       !e.target.closest('.review-open #reviewDialog,.review-open .score'))return
     e.preventDefault()
