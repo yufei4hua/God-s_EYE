@@ -338,6 +338,8 @@ body:has(#analytics:not([hidden]) #phaseStats:not([hidden])) .phase-panel :is(g[
 .formula-card:hover,.formula-card:focus-visible{background:#f6f9ff;border-color:#94b4ec;box-shadow:0 2px 6px #32559812}
 .formula-card svg{width:56px;height:56px}
 .formula-word{font:400 13px/1.44 ui-monospace,Consolas,monospace;text-wrap:pretty;letter-spacing:-.24px;overflow-wrap:anywhere}
+.formula-trigger{display:inline-block;max-width:100%;vertical-align:top}
+.formula-source{color:#40679f}
 .formula-skip{font:600 18px var(--ui);color:#138b78}
 .formula-word small{display:block;font:400 13px var(--ui);margin-top:3px}
 .formula-rate{display:flex;align-items:baseline;justify-content:space-between;gap:2px 4px;flex-wrap:wrap;grid-column:1/-1;border-top:1px solid #eef1f6;padding-top:7px;color:#536981;font-size:12px;white-space:nowrap}
@@ -365,7 +367,7 @@ body:has(#analytics:not([hidden]) #phaseStats:not([hidden])) .phase-panel :is(g[
 .formula-method svg{width:68px;height:68px;flex:none}
 .formula-method>div{flex:1;min-width:0}
 .formula-method .formula-title{font-size:13px;color:var(--muted)}
-.formula-method .formula-word{font-size:15px;margin:6px 0 3px;color:#203758}
+.formula-method .formula-word{display:block;font-size:15px;margin:6px 0 3px;color:#203758}
 .formula-method-data{display:flex;flex-wrap:wrap;gap:3px 13px}
 .formula-method-data span{white-space:nowrap}
 .formula-flag{font-size:13px;color:#2e67c8;background:#edf4ff;padding:2px 8px;border-radius:5px}

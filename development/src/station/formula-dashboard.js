@@ -9,6 +9,16 @@ const icon=(item,arrows=true)=>formulaIcon(item,item.methods[0]?.alg,arrows)
 const nameOf=item=>item.family==='OLL'&&nickname[item.name]?item.name+' · '+nickname[item.name]:
   item.skip||item.family==='OLL'?item.name:item.name+'-perm'
 
+// 按连续动作换行。整组宽于卡片时仍可在动作之间断行。
+function notation(alg){
+  const word=el('span','formula-word')
+  for(const part of alg.split(/(\([^()]+\)2?)/)){
+    if(part.startsWith('('))word.append(el('span','formula-trigger',part))
+    else if(part)word.append(part)
+  }
+  return word
+}
+
 async function inspect(item,load){
   const dialog=el('dialog','formula-dialog')
   dialog.setAttribute('aria-labelledby','formulaTitle')
@@ -72,11 +82,14 @@ function fill(dialog,item){
       note.append(el('span','',m.n?fmt(m.steps?.mean,1)+' 步':m.referenceSteps+' 步'))
       if(m.n)for(const text of ['观察 '+time(m.pause)+' s','执行 '+time(m.exec)+' s',fmt(m.tps)+' TPS'])
         note.append(el('span','',text))
-      body.append(line,el('div','formula-word',m.alg),note)
+      if(m.source)note.append(el('span','formula-source',m.source))
+      if(m.equivalentCount)note.append(el('span','','含 '+m.equivalentCount+' 次等价匹配'))
+      body.append(line,notation(m.alg),note)
       row.append(formulaIcon(item,m.alg),body)
       methods.append(row)
     })
-    dialog.append(metrics,sub,methods,el('p','formula-foot','时间为均值 ± 总体标准差。图标对应所示等价手序的起手局面。'+
+    dialog.append(metrics,sub,methods,el('p','formula-foot',"时间为均值 ± 总体标准差。括号内动作连做，括号后 2 表示重复。U2 顺转半圈，U'2 逆转半圈。图标对应公式起手方向。"+
+      (item.methods.some(m=>m.equivalentCount)?'等价匹配表示持方无法区分，按参考写法归类。':'')+
       (item.family==='PLL'?'蓝箭头表示棱块，红箭头表示角块。':'')))
   }
 }
@@ -86,9 +99,8 @@ function card(item,arrows){
   button.dataset.id=item.id
   button.setAttribute('aria-haspopup','dialog')
   button.setAttribute('aria-label',nameOf(item)+' '+item.n+' 次')
-  const word=el('span','formula-word')
+  const word=item.skip?el('span','formula-word'):notation(item.methods[0].alg)
   if(item.skip)word.append(el('span','formula-skip','Skip'),el('small','','无需执行'))
-  else word.textContent=item.methods[0].alg
   const rate=el('span','formula-rate')
   const freq=el('span','',pct(item.frequency)+'('+item.n+'次)')
   freq.title='实际出现频率与次数'

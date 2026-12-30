@@ -69,7 +69,7 @@
     ],
     "jperm": [
       "(R2 U R' U) (R' U' R U') R2 (U' D) (R' U R) D'",
-      "(R2 u R' U) (R' U' R u') R2 y' (R' U R)"
+      "R2 u (R' U R' U') R u' R2 y' (R' U R)"
     ]
   },
   "Gb": {
@@ -83,7 +83,7 @@
     ],
     "jperm": [
       "(R' U' R) (U D') (R2 U R' U) (R U' R U') R2 D",
-      "F' U' F (R2 u R' U) (R U' R u') R2"
+      "F' U' F R2 u (R' U R U') R u' R2"
     ]
   },
   "Gc": {
@@ -98,7 +98,7 @@
     "jperm": [
       "(R2 U' R U') (R U R' U) R2 (U D') (R U' R') D",
       "R2 F2 (R U2 R U2) R' F (R U R' U') R' F R2",
-      "(R2 u' R U') (R U R' u) R2 y (R U' R')"
+      "R2 u' (R U' R U) R' u R2 y (R U' R')"
     ]
   },
   "Gd": {
@@ -112,7 +112,7 @@
     ],
     "jperm": [
       "(R U R') (U' D) (R2 U' R U') (R' U R' U) R2 D'",
-      "(R U R') y' (R2 u' R U') (R' U R' u) R2"
+      "(R U R') y' R2 u' (R U' R' U) R' u R2"
     ]
   },
   "H": {
@@ -427,7 +427,7 @@
       "(l U' l') f (R2 B R' U R' U' f')"
     ],
     "jperm": [
-      "(F R' F' R2) (r' U R U') R' U' M'",
+      "F R' F' R2 (r' U R U') R' U' M'",
       "(R U R' U) (R' F R F') U2 (R' F R F')"
     ]
   },
@@ -828,7 +828,7 @@
       "(R' U') (R' F R F') (U R)"
     ],
     "jperm": [
-      "(R' U' R') F R F' U R"
+      "R' U' (R' F R F') U R"
     ]
   },
   "OLL 47": {
@@ -841,7 +841,7 @@
       "b' (U' R' U R)2 b"
     ],
     "jperm": [
-      "(R' U' R') F R F' (R' F R F') U R",
+      "R' U' (R' F R F') (R' F R F') U R",
       "F' (L' U' L U) (L' U' L U) F",
       "F (U R U' R') F' (R U R' U) (R U2 R')"
     ]
