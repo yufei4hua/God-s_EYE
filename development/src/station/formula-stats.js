@@ -49,12 +49,14 @@ export function aggregate(library,samples){
     }
     const cases=library[family].map(item=>{
       const entries=byId.get(item.id)
-      const methods=new Map(item.methods.map(m=>[m.match,{method:m,uses:[]}]))
+      // 同一固定轴路径可能对应多个教学手法。每把只记到选中的一个。
+      const key=m=>m.grip||m.match
+      const methods=new Map(item.methods.map(m=>[key(m),{method:m,uses:[]}]))
       for(const entry of entries){
         const m=entry.method
         if(!m)continue
-        if(!methods.has(m.match))methods.set(m.match,{method:m,uses:[]})
-        methods.get(m.match).uses.push(entry)
+        if(!methods.has(key(m)))methods.set(key(m),{method:m,uses:[]})
+        methods.get(key(m)).uses.push(entry)
       }
       const ranked=Array.from(methods.values(),({method,uses})=>({...method,...metrics(uses)})).sort(compareMethods)
       const stats=metrics(entries),frequency=count?entries.length/count:0

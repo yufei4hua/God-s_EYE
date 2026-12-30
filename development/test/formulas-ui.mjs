@@ -12,7 +12,8 @@ const lib=buildFormulas(),records=[]
 const prefix="R U R' F2 U2 L B D R' U L' F U2 D2 L' B2 F' R2 U2 B R' F U L' D2 B2 D' R U R' L' U' L R' U R L U L' "
 for(let n=1;n<=123;n++){
   const p=lib.PLL[n%22],o=lib.OLL[n%58]
-  const alg=prefix+(o.methods[0]?.alg||'')+' '+(p.methods[n%3?0:1]?.alg||'')+" U'"
+  // 各阶段从自己的起手坐标展开，避免把上一段的末尾持方套到下一段。
+  const alg=[prefix,o.methods[0]?.alg||'',p.methods[n%3?0:1]?.alg||'',"U'"].flatMap(fixedMoves).join(' ')
   const moves=fixedMoves(alg),initial=startOf(alg)
   let ms=0
   const events=moves.map((move,i)=>{
@@ -116,7 +117,7 @@ await run('GodsEye-Wired-Blind.html',async page=>{
   await check(1440,'detail')
   assert.equal(await count('.formula-flag'),1)
   assert.match(await page.$eval('.formula-dialog',e=>e.innerText),/平均 .* 步/)
-  assert.equal(await count('.formula-method'),6)
+  assert.equal(await count('.formula-method'),lib.PLL.find(c=>c.name==='Ua').methods.length)
   assert(await page.$eval('.formula-methods',e=>{e.scrollTop=100;return e.scrollTop>0}))
   await page.click('.formula-close')
   await close()

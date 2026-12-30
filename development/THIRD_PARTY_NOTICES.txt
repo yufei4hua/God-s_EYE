@@ -1559,6 +1559,15 @@ THE SOFTWARE.
 https://cubingapp.com/algorithms/OLL/
 https://cubingapp.com/algorithms/PLL/
 
+新增手序参考 GAN 三阶 CFOP 教程及 J Perm 的 OLL、PLL 训练表。
+https://www.gancube.cn/en/3x3x3-cfop-guide-of-gancube/
+https://www.jperm.net/algs/oll
+https://www.jperm.net/algs/pll
+
+本地数据只记录转动步骤，统一记号、整理连续动作分组并按贴纸状态复核。
+GAN 的顺逆半转用 2 和 '2 区分。J Perm 起手的 y 转体改由各自图标表达，
+常用连续动作按本地分组整理。未使用原站的页面、训练程序或插图。
+
 标准编号与局面使用 csTimer 的 scramble_333_edit.js 交叉核对
 https://github.com/cs0x7f/cstimer/blob/master/src/js/scramble/scramble_333_edit.js
 

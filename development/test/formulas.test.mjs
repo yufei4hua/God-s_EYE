@@ -72,12 +72,12 @@ test('每条公式经原版分段、固定轴和相对轴独立复算，图标�
     assert.equal(layerKey(state,'D',item.family),item.key,alg)
     const final=fixedMoves(alg).reduce(turn,state)
     assert(auf.some(u=>(u?turn(final,u):final)===solved),alg)
-    const row=await record(alg+(item.family==='OLL'?' '+t:''))
+    const row=await record([...fixedMoves(alg),...fixedMoves(item.family==='OLL'?t:'')].join(' '))
     const sample=await read(row)
     assert.equal(sample[item.family].id,item.id,alg)
     assert.equal(sample[item.family].method.match,m.match,alg)
     for(const pre of auf)for(const post of auf){
-      const adjusted=pre+' '+alg+' '+post
+      const adjusted=pre+' '+fixedMoves(alg).join(' ')+' '+post
       assert.equal(layerKey(startOf(adjusted),'D',item.family),item.key,adjusted)
     }
   }
@@ -128,7 +128,7 @@ test('独立枚举 216 个合法朝向和 288 个同奇偶性排列，对照理�
 
 test('OLL 忽略顶层排列，G 的两组三循环在相同方向互逆',()=>{
   for(const o of lib.OLL)for(const p of lib.PLL){
-    const s=startOf((o.methods[0]?.alg||'')+' '+(p.methods[0]?.alg||''))
+    const s=startOf([o,p].flatMap(c=>fixedMoves(c.methods[0]?.alg||'')).join(' '))
     assert.equal(layerKey(s,'D','OLL'),o.key)
   }
   for(const [a,b] of [['Ga','Gb'],['Gc','Gd']]){
@@ -140,8 +140,10 @@ test('OLL 忽略顶层排列，G 的两组三循环在相同方向互逆',()=>{
       }
       return p
     })[0]
-    const x=get(a)
-    assert(get(b).every((j,i)=>x[j]===i))
+    const x=get(a),y=get(b)
+    // 以各自的实际起手方向绘图，转到同一正面后互逆。
+    assert(FRAMES.filter(g=>g.top==='U').some(g=>
+      y.every((j,i)=>x[g.indices[j]]===g.indices[i])))
   }
 })
 
@@ -239,7 +241,7 @@ test('总体标准差、加权 TPS、手法排序、优先练习、日期及缓�
 
 test('相对记号的事件边界保留，M2 只占一次真实事件，x 转体不计步',async()=>{
   for(const name of ['PLL-H','PLL-Aa','PLL-V']){
-    const m=byId(name).methods[0],events=m.alg.split(' ').map((move,i)=>({move,ms:100+i*100}))
+    const m=byId(name).methods[0],events=words(m.alg).map((move,i)=>({move,ms:100+i*100}))
     const chapters=[{name:'OLL',start:0,end:0,steps:0},{name:'PLL',start:0,end:events.length,steps:events.length}]
     const r={initial:startOf(m.alg),duration_ms:2300,result:{ok:true,events,phases:{bottom:'D',chapters}}}
     const result=await read(r)
@@ -261,10 +263,36 @@ test('未收录但有效的手序、重复观察与负时间、不完整分段�
   b.result.phases.chapters[6].start++
   assert.equal(await read(b),null)
   // 以 Aa 后接 Ub 作为一个复合置换，不能仅按净效果并入库手法。
-  const alt=await record(byId('PLL-Aa').methods[0].alg+' '+byId('PLL-Ub').methods[0].alg)
+  const alt=await record(['Aa','Ub'].flatMap(n=>fixedMoves(byId('PLL-'+n).methods[0].alg)).join(' '))
   const sample=(await read(alt)).PLL
   assert(sample.method)
   const item=byId(sample.id)
   assert(!item.methods.some(m=>m.match===sample.method.match))
   assert.equal(layerKey(startOf(sample.method.alg),'D','PLL'),item.key)
+})
+
+test('GAN 与 J Perm 覆盖全部非 Skip 局面，消除起手偏航，保留转体、重复组与半转方向',()=>{
+  const methods=items.flatMap(c=>c.methods)
+  for(const [source,count] of [['GAN',80],['J Perm',152]]){
+    // J Perm 两条 Ub 仅有 R3 与 R' 的记号区别。
+    assert.equal(methods.filter(m=>m.source.includes(source)).length,count)
+    for(const c of items.filter(c=>!c.skip)){
+      assert(c.methods.some(m=>m.source.includes(source)),c.id)
+      assert(c.methods[0].source.includes('GAN'))
+      assert.equal(new Set(c.methods.map(m=>m.grip)).size,c.methods.length)
+    }
+  }
+  assert(methods.every(m=>!words(m.alg)[0].startsWith('y')))
+  assert.deepEqual(words("(R'2 u M2')2"),['R2','Uw','M2','R2','Uw','M2'])
+  assert.throws(()=>words('(U R'),/记号无效/)
+  const [right,left]=byId('PLL-Aa').methods
+  assert.equal(right.alg,"x' R2 D2 (R' U' R) D2 (R' U R')")
+  assert.equal(right.match,left.match)
+  assert.notEqual(right.grip,left.grip)
+  // J Perm 原表从同一张图用 y2 换到右手。删掉 y2 后必须按右手起手重画。
+  assert.equal(startOf('y2 '+right.alg),startOf(left.alg))
+  assert.notEqual(diagramState('Aa',right.alg),diagramState('Aa',left.alg))
+  const ga=byId('PLL-Ga').methods
+  assert.equal(ga[0].alg,"(R2 u R') (U R' U' R u') (R'2 F' U F)")
+  assert(ga.some(m=>m.match===ga[0].match&&m.alg.includes(" y' ")))
 })
