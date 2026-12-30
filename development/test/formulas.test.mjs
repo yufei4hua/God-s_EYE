@@ -79,6 +79,7 @@ test('每条公式经原版分段、固定轴和相对轴独立复算，图标�
     for(const pre of auf)for(const post of auf){
       const adjusted=pre+' '+fixedMoves(alg).join(' ')+' '+post
       assert.equal(layerKey(startOf(adjusted),'D',item.family),item.key,adjusted)
+      assert.equal(matchKey(fixedMoves(adjusted)),m.match,adjusted)
     }
   }
   const source=json('../src/data/formulas.json')
@@ -295,4 +296,48 @@ test('GAN 与 J Perm 覆盖全部非 Skip 局面，消除起手偏航，保留�
   const ga=byId('PLL-Ga').methods
   assert.equal(ga[0].alg,"(R2 u R') (U R' U' R u') (R'2 F' U F)")
   assert(ga.some(m=>m.match===ga[0].match&&m.alg.includes(" y' ")))
+})
+
+test('Ga 消步和 Aa 左右手等价时优先 GAN，保留原始时间与步数；明确手法只计一次',async()=>{
+  for(const [name,alg] of [
+    ['Ga',"F2 D R' U R' U' R2 R' D' F2 L' U L"],
+    ['Aa',"x L2 D2 L' U' L D2 L' U L' x'"]
+  ]){
+    const c=byId('PLL-'+name)
+    const row=await record(alg),saved=structuredClone(row)
+    const sample=await read(row)
+    assert.equal(sample.PLL.method.alg,c.methods[0].alg)
+    assert(sample.PLL.method.equivalent)
+    assert.equal(sample.PLL.timing.steps,fixedMoves(alg).length)
+    assert.deepEqual(row,saved)
+    const alt=c.methods.find(m=>m.match===c.methods[0].match&&m!==c.methods[0])
+    const events=words("y2 "+alt.alg).map((move,i)=>({move,ms:100+i*100}))
+    const chapters=[{name:'OLL',start:0,end:0,steps:0},{name:'PLL',start:0,end:events.length,steps:events.length}]
+    const exact=await read({initial:startOf("y2 "+alt.alg),duration_ms:2300,result:{ok:true,events,phases:{bottom:'D',chapters}}})
+    assert.equal(exact.PLL.method.alg,alt.alg)
+    const stats=aggregate(lib,[exact,exact,sample]).PLL.cases.find(x=>x.id===c.id)
+    assert.equal(stats.methods[0].alg,alt.alg)
+    assert.equal(stats.methods[0].n,2)
+    assert.equal(stats.methods[0].equivalentCount,0)
+    assert.equal(stats.methods[1].equivalentCount,1)
+    assert.equal(stats.methods.reduce((n,m)=>n+m.n,0),3)
+  }
+})
+
+test('从相机持方判别 Aa 左右手，即使 x 换握已在阶段开始前完成',async()=>{
+  const {packPose}=await import('../src/adapters/puzzles/333/vision/view-evidence.js')
+  const {advance,HOME,viewBasis,mul}=await import('../src/adapters/puzzles/333/review/view-math.js')
+  const methods=byId('PLL-Aa').methods
+  for(const m of methods){
+    const row=await record(m.alg)
+    row.cameraSide='backLeft'
+    for(const e of row.result.events)e.sec=e.ms/1000
+    const frame=advance(HOME,words(m.alg)[0])
+    const pose=mul(viewBasis(row.cameraSide,27),frame.rows)
+    const times=Array.from({length:36},(_,i)=>i/30)
+    row.result.viewTrace=packPose(times.flatMap(()=>[...pose,1]),times)
+    const sample=await read(row)
+    assert.equal(sample.PLL.method.alg,m.alg)
+    assert(!sample.PLL.method.equivalent)
+  }
 })

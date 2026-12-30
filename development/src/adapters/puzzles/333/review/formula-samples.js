@@ -1,8 +1,8 @@
-import {analyze,solved,faces} from './phases.js'
+import {analyze,solved,faces,canonical} from './phases.js'
 import {layerKey} from './last-layer.js'
 import {opposite} from './view-math.js'
 import {relativePath} from './relative.js'
-import {applyTurns,fixedMoves,fixedSteps,words,matchKey,startOf,variants} from './formula-math.js'
+import {applyTurns,gripKey,fixedMoves,fixedSteps,words,matchKey,startOf,variants} from './formula-math.js'
 import {observationCount,withPhaseTiming} from './phase-timing.js'
 import {missingTurn} from '../vision/stop.js'
 
@@ -12,27 +12,45 @@ const boundary=(ch,n)=>ch&&Number.isInteger(ch.start)&&Number.isInteger(ch.end)&
 const rank=a=>a.reduce((score,m)=>score+[6,6,3,1,1,0]['RUFLDB'.indexOf(m[0])],0)
 const matches=(item,alg)=>layerKey(startOf(alg),'D',item.family)===item.key
 
-// 已验证的库手法保留易读的宽转 / 中层 / 转体，键仍按固定色轴比较。
-// 未命中时，优先使用可复验的持方轨迹，其余用顶色朝上的等价手序。
-function method(item,moves,bottom,view){
+// 先核对完整固定轴路径，再用选手持方区分能产生同一路径的手法。
+// 阶段开始时可能已经完成 x / z 换握，缺少转体时只接受唯一的后续动作匹配。
+function chooseGrip(known,alg){
+  const grip=gripKey(words(alg))
+  const exact=known.find(m=>m.grip===grip)
+  if(exact)return exact
+  const candidates=known.filter(m=>m.grip.replace(/^[xz][2']? /,'')===grip)
+  return candidates.length===1?candidates[0]:null
+}
+
+function method(item,moves,bottom,view,relative){
   const options=variants(moves,bottom)
   const key=options.map(x=>x.key).sort()[0]
-  const known=item.methods.find(a=>a.match===key)
-  if(known)return known
-  const path=view()
-  if(path&&!path.weak){
-    const part=path.chapters.find(ch=>ch.name===item.family)
-    const steps=part&&path.events.slice(part.start,part.end)
-    if(steps?.length&&!steps.some(e=>e.uncertain)){
-      const alg=steps.map(e=>e.label).join(' ')
-      if(matchKey(fixedMoves(alg))===key&&matches(item,alg))return {match:key,alg}
+  const known=item.methods.filter(a=>a.match===key)
+  if(known.length===1)return known[0]
+  // 旧的相对事件可直接提供手序。普通相机记录只在确有歧义或缺少库手法时解码持方。
+  let alg=relative
+  if(!alg){
+    const path=view()
+    if(path&&!path.weak){
+      const part=path.chapters.find(ch=>ch.name===item.family)
+      const steps=part&&path.events.slice(part.start,part.end)
+      if(steps?.length&&!steps.some(e=>e.uncertain))alg=steps.map(e=>e.label).join(' ')
     }
   }
-  options.sort((a,b)=>rank(b.local)-rank(a.local)||a.key.localeCompare(b.key))
-  const {local}=options[0]
-  // 非库手序仅在去掉起手 AUF 后仍能复现同一个局面时省略它，保留末尾动作。
-  const alg=local.slice(local[0]?.[0]==='U'?1:0).join(' ')
-  if(alg&&matches(item,alg))return {match:key,alg}
+  if(known.length){
+    const selected=alg&&chooseGrip(known,alg)
+    return selected||{...known[0],equivalent:true}
+  }
+  if(alg){
+    alg=alg.replace(/^(?:y[2']? +)+/,'')
+    if(matchKey(fixedMoves(alg))===key&&matches(item,alg))return {match:key,alg}
+  }
+  // 只化简等价展示，不改变真实事件、分段步数或 TPS。
+  const choices=options.map(o=>canonical(o.local))
+  choices.sort((a,b)=>rank(b)-rank(a)||a.join(' ').localeCompare(b.join(' ')))
+  const local=choices[0]
+  const trimmed=local.slice(local[0]?.[0]==='U'?1:0).join(' ')
+  if(trimmed&&matches(item,trimmed))return {match:key,alg:trimmed}
   const full=local.join(' ')
   return matches(item,full)?{match:key,alg:full}:null
 }
@@ -62,7 +80,8 @@ function sample(item,ch,row,view,slice){
     if(seen.has(state))return entry
     seen.add(state)
   }
-  entry.method=method(item,moves,phases.bottom,view)
+  const relative=segment.some(e=>!outer.test(e.move))?segment.slice(first).map(e=>e.move).join(' '):null
+  entry.method=method(item,moves,phases.bottom,view,relative)
   return entry
 }
 

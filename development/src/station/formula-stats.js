@@ -50,7 +50,7 @@ export function aggregate(library,samples){
     const cases=library[family].map(item=>{
       const entries=byId.get(item.id)
       // 同一固定轴路径可能对应多个教学手法。每把只记到选中的一个。
-      const key=m=>m.grip||m.match
+      const key=m=>m.grip?'grip/'+m.grip:'path/'+m.match
       const methods=new Map(item.methods.map(m=>[key(m),{method:m,uses:[]}]))
       for(const entry of entries){
         const m=entry.method
@@ -58,7 +58,9 @@ export function aggregate(library,samples){
         if(!methods.has(key(m)))methods.set(key(m),{method:m,uses:[]})
         methods.get(key(m)).uses.push(entry)
       }
-      const ranked=Array.from(methods.values(),({method,uses})=>({...method,...metrics(uses)})).sort(compareMethods)
+      const ranked=Array.from(methods.values(),({method,uses})=>({
+        ...method,...metrics(uses),equivalentCount:uses.filter(e=>e.method.equivalent).length
+      })).sort(compareMethods)
       const stats=metrics(entries),frequency=count?entries.length/count:0
       return {...item,...stats,frequency,methods:ranked,gain:stats.saving==null?null:frequency*stats.saving}
     })
