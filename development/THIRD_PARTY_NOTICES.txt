@@ -1550,3 +1550,16 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
+==============================================================================
+
+三阶 OLL / PLL 公式分析
+
+通用魔方公式按用户提供的 CFOP-cards.html 整理、去重和校验，含逆序及镜像变体。
+样板注明的参考来源为 CubingApp
+https://cubingapp.com/algorithms/OLL/
+https://cubingapp.com/algorithms/PLL/
+
+标准编号与局面使用 csTimer 的 scramble_333_edit.js 交叉核对
+https://github.com/cs0x7f/cstimer/blob/master/src/js/scramble/scramble_333_edit.js
+
+本页自行绘制 SVG。未嵌入第三方网页、图片或 csTimer 程序。来源标注不代表取得原网站内容的额外授权。

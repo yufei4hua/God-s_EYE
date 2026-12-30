@@ -1,0 +1,581 @@
+{
+  "Aa": {
+    "key": "PLL/BBFFRRLFLRLB",
+    "algorithms": [
+      "x R' U R' D2 R U' R' D2 R2 x'",
+      "x L2 D2 L' U' L D2 L' U L' x'"
+    ]
+  },
+  "Ab": {
+    "key": "PLL/BBLLRRRFBFLF",
+    "algorithms": [
+      "x R2 D2 R U R' D2 R U' R x'",
+      "x L U' L D2 L' U L D2 L2 x'"
+    ]
+  },
+  "E": {
+    "key": "PLL/BLFLBRFRBRFL",
+    "algorithms": [
+      "x' R U' R' D R U R' D' R U R' D R U' R' D' x",
+      "R' U' R' D' R U' R' D R U R' D' R U R' D R2"
+    ]
+  },
+  "F": {
+    "key": "PLL/BBBFLRRFLLRF",
+    "algorithms": [
+      "R' U' F' R U R' U' R' F R2 U' R' U' R U R' U R",
+      "R' U' R U' R' U R U R2 F' R U R U' R' F U R"
+    ]
+  },
+  "Ga": {
+    "key": "PLL/BLFFRRLBLRFB",
+    "algorithms": [
+      "R2 U R' U R' U' R U' R2 D U' R' U R D'",
+      "D' R2 U R' U R' U' R U' R2 D U' R' U R U"
+    ]
+  },
+  "Gb": {
+    "key": "PLL/BFBFBRRLLLRF",
+    "algorithms": [
+      "U' R' U' R U D' R2 U R' U R U' R U' R2 D",
+      "D R' U' R U D' R2 U R' U R U' R U' R2"
+    ]
+  },
+  "Gc": {
+    "key": "PLL/BBLLFRRLBFRF",
+    "algorithms": [
+      "R2 F2 R U2 R U2 R' F R U R' U' R' F R2",
+      "U2 R2 U' R U' R U R' U R2 D' U R U' R' D"
+    ]
+  },
+  "Gd": {
+    "key": "PLL/BBFFLRLRLRFB",
+    "algorithms": [
+      "R2 F' R U R U' R' F' R U2 R' U2 R' F2 R2",
+      "R U R' U' D R2 U' R U' R' U R' U R2 D'"
+    ]
+  },
+  "H": {
+    "key": "PLL/BFBRLRFBFLRL",
+    "algorithms": [
+      "M2 U M2 U2 M2 U M2",
+      "M2 U' M2 U2 M2 U' M2",
+      "M2 U2 M2 U M2 U2 M2"
+    ]
+  },
+  "Ja": {
+    "key": "PLL/BBBFFRRRLLLF",
+    "algorithms": [
+      "x R2 F R F' R U2 r' U r U2 x'",
+      "U2 L' U' L F L' U' L U L F' L2 U L",
+      "U' R' U L' U2 R U' R' U2 R L",
+      "R' U2 R U R' U2 L U' R U L'"
+    ]
+  },
+  "Jb": {
+    "key": "PLL/BBBFRRRLLLFF",
+    "algorithms": [
+      "R U R' F' R U R' U' R' F R2 U' R' U'",
+      "U R U R2 F' R U R U' R' F R U' R'"
+    ]
+  },
+  "Na": {
+    "key": "PLL/BFFLRRFBBRLL",
+    "algorithms": [
+      "R U R' U R U R' F' R U R' U' R' F R2 U' R' U2 R U' R'",
+      "F' R U R' U' R' F R2 F U' R' U' R U F' R'",
+      "R F U' R' U R U F' R2 F' R U R U' R' F",
+      "r' D r U2 r' D r U2 r' D r U2 r' D r U2 r' D r"
+    ]
+  },
+  "Nb": {
+    "key": "PLL/BBFLLRFFBRRL",
+    "algorithms": [
+      "r' D' F r U' r' F' D r2 U r' U' r' F r F'",
+      "R' U R U' R' F' U' F R U R' F R' F' R U' R",
+      "R' U L' U2 R U' L R' U L' U2 R U' L"
+    ]
+  },
+  "OLL 1": {
+    "key": "OLL/000010000010111010111",
+    "algorithms": [
+      "R U2 R2 F R F' U2 R' F R F'",
+      "U R U' R2 D' r U' r' D R2 U R'"
+    ]
+  },
+  "OLL 2": {
+    "key": "OLL/000010000010011111110",
+    "algorithms": [
+      "r U r' U2 R U2 R' U2 r U' r'",
+      "U2 R U' R2 D' r U r' D R2 U R'",
+      "U' F R U R' U' S R U R' U' f'"
+    ]
+  },
+  "OLL 3": {
+    "key": "OLL/000010001011010011011",
+    "algorithms": [
+      "R' F2 R2 U2 R' F R U2 R2 F2 R",
+      "U2 f R U R' U' f' U' F R U R' U' F'",
+      "U' r' R2 U R' U r U2 r' U M'"
+    ]
+  },
+  "OLL 4": {
+    "key": "OLL/000010001010110110110",
+    "algorithms": [
+      "R' F2 R2 U2 R' F' R U2 R2 F2 R",
+      "f R U R' U' f' U F R U R' U' F'",
+      "U M U' r U2 r' U' R U' R' M'"
+    ]
+  },
+  "OLL 5": {
+    "key": "OLL/000011011001000011011",
+    "algorithms": [
+      "r' U2 R U R' U r",
+      "M' U R' U2 R U R' U R2 r'"
+    ]
+  },
+  "OLL 6": {
+    "key": "OLL/000011011000100110110",
+    "algorithms": [
+      "r U2 R' U' R U' r'",
+      "M U' R U2 R' U' R U' R2 r"
+    ]
+  },
+  "OLL 7": {
+    "key": "OLL/000110011011000001011",
+    "algorithms": [
+      "r U R' U R U2 r'",
+      "S' R U R' S U R U2 R' U"
+    ]
+  },
+  "OLL 8": {
+    "key": "OLL/000011110100000110110",
+    "algorithms": [
+      "r' U' R U' R' U2 r",
+      "R U2 R' F R' F' R U' R U' R'"
+    ]
+  },
+  "OLL 9": {
+    "key": "OLL/001110010110100100010",
+    "algorithms": [
+      "R U R' U' R' F R2 U R' U' F'",
+      "U' R U2 R' U' S' R U' R' S",
+      "U F' U' F r U' r' U r U r'"
+    ]
+  },
+  "OLL 10": {
+    "key": "OLL/001110010010001001011",
+    "algorithms": [
+      "R U R' U R' F R F' R U2 R'",
+      "U F U F' R' F R U' R' F' R"
+    ]
+  },
+  "OLL 11": {
+    "key": "OLL/000011110001001010011",
+    "algorithms": [
+      "S R U R' U R U2 R' U2 S'",
+      "r' R2 U R' U R U2 R' U M'"
+    ]
+  },
+  "OLL 12": {
+    "key": "OLL/000110011010100100110",
+    "algorithms": [
+      "S R' U' R U' R' U2 R U2 S'",
+      "r R2 U' R U' R' U2 R U' M",
+      "U F R U R' U' F' U F R U R' U' F'"
+    ]
+  },
+  "OLL 13": {
+    "key": "OLL/000111100001011000011",
+    "algorithms": [
+      "F U R U' R2 F' R U R U' R'",
+      "F U R U2 R' U' R U R' F'"
+    ]
+  },
+  "OLL 14": {
+    "key": "OLL/000111001000110100110",
+    "algorithms": [
+      "R' F R U R' F' R F U' F'",
+      "F' U' L' U L2 F L' U' L' U L"
+    ]
+  },
+  "OLL 15": {
+    "key": "OLL/000111001001010001011",
+    "algorithms": [
+      "l' U' l L' U' L U l' U l"
+    ]
+  },
+  "OLL 16": {
+    "key": "OLL/000111100100010100110",
+    "algorithms": [
+      "r U r' R U R' U' r U' r'"
+    ]
+  },
+  "OLL 17": {
+    "key": "OLL/001010100010011110010",
+    "algorithms": [
+      "F R' F' R2 r' U R U' R' U' M'",
+      "F R' F' R U S' R U' R' S",
+      "U2 R U R' U R' F R F' U2 R' F R F'",
+      "U F' r U r' U' S r' F r S'"
+    ]
+  },
+  "OLL 18": {
+    "key": "OLL/000010101010010010111",
+    "algorithms": [
+      "R U2 R2 F R F' U2 M' U R U' r'",
+      "U' r U R' U R U2 r2 U' R U' R' U2 r"
+    ]
+  },
+  "OLL 19": {
+    "key": "OLL/000010101011010110010",
+    "algorithms": [
+      "S' R U R' S U' R' F R F'",
+      "U' R' U2 F R U R' U' F2 U2 F R",
+      "U r U2 R' U' R U' r2 U2 R U R' U r"
+    ]
+  },
+  "OLL 20": {
+    "key": "OLL/101010101010010010010",
+    "algorithms": [
+      "S R' U' R U R U R U' R' S'",
+      "r U R' U' M2 U R U' R' U' M'"
+    ]
+  },
+  "OLL 21": {
+    "key": "OLL/010111010000101000101",
+    "algorithms": [
+      "U F R U R' U' R U R' U' R U R' U' F'",
+      "R U R' U R U' R' U R U2 R'",
+      "U R U2 R' U' R U R' U' R U' R'"
+    ]
+  },
+  "OLL 22": {
+    "key": "OLL/010111010000001101100",
+    "algorithms": [
+      "R U2 R2 U' R2 U' R2 U2 R",
+      "R' U2 R2 U R2 U R2 U2 R'"
+    ]
+  },
+  "OLL 23": {
+    "key": "OLL/010111111000000000101",
+    "algorithms": [
+      "R2 D R' U2 R D' R' U2 R'",
+      "L2 D' L U2 L' D L U2 L"
+    ]
+  },
+  "OLL 24": {
+    "key": "OLL/010111111001000100000",
+    "algorithms": [
+      "r U R' U' r' F R F'",
+      "R' F' r U R U' r' F"
+    ]
+  },
+  "OLL 25": {
+    "key": "OLL/011111110000001100000",
+    "algorithms": [
+      "F' r U R' U' r' F R",
+      "R U2 R D R' U2 R D' R2"
+    ]
+  },
+  "OLL 26": {
+    "key": "OLL/010111011000100100100",
+    "algorithms": [
+      "R U2 R' U' R U' R'",
+      "L' U' L U' L' U2 L"
+    ]
+  },
+  "OLL 27": {
+    "key": "OLL/010111011001000001001",
+    "algorithms": [
+      "R U R' U R U2 R'",
+      "L' U2 L U L' U L"
+    ]
+  },
+  "OLL 28": {
+    "key": "OLL/101011111000000010010",
+    "algorithms": [
+      "R' F R S R' F' R S'",
+      "U' M' U' M U2 M' U' M",
+      "r U R' U' M U R U' R'"
+    ]
+  },
+  "OLL 29": {
+    "key": "OLL/010011101001010110000",
+    "algorithms": [
+      "r2 D' r U r' D r2 U' r' U' r",
+      "l D l' U l D' l2 U l U' l' U' l"
+    ]
+  },
+  "OLL 30": {
+    "key": "OLL/001110011010100000011",
+    "algorithms": [
+      "r' D' r U' r' D r2 U' r' U r U r'",
+      "U' F R' F R2 U' R' U' R U R' F2",
+      "U' F U R U2 R' U' R U2 R' U' F'"
+    ]
+  },
+  "OLL 31": {
+    "key": "OLL/000011111001000110010",
+    "algorithms": [
+      "R' U' F U R U' R' F' R",
+      "U' F R' F' R U R U R' U' R U' R'"
+    ]
+  },
+  "OLL 32": {
+    "key": "OLL/000110111011000100010",
+    "algorithms": [
+      "S R U R' U' R' F R f'",
+      "U2 L U F' U' L' U L F L'"
+    ]
+  },
+  "OLL 33": {
+    "key": "OLL/001111001000110000011",
+    "algorithms": [
+      "R U R' U' R' F R F'",
+      "r' U r U r2 D' r U' r' D r2"
+    ]
+  },
+  "OLL 34": {
+    "key": "OLL/000111101001010100010",
+    "algorithms": [
+      "f R f' U' r' U' R U M'",
+      "U R U R2 U' R' F R U R U' F'",
+      "U' F R U R' U' R' F' r U R U' r'"
+    ]
+  },
+  "OLL 35": {
+    "key": "OLL/001110110010001100010",
+    "algorithms": [
+      "R U2 R2 F R F' R U2 R'",
+      "L' U2 L2 F' L' F L' U2 L"
+    ]
+  },
+  "OLL 36": {
+    "key": "OLL/001011110100000010011",
+    "algorithms": [
+      "R' F' U' F2 U R U' R' F' R",
+      "R U R' F' R U R' U' R' F R U' R' F R F'",
+      "U' R U R2 F' U' F U R2 U2 R'"
+    ]
+  },
+  "OLL 37": {
+    "key": "OLL/001110110110000000011",
+    "algorithms": [
+      "F R U' R' U' R U R' F'",
+      "F R' F' R U R U' R'"
+    ]
+  },
+  "OLL 38": {
+    "key": "OLL/001011110000001110010",
+    "algorithms": [
+      "R U R' U R U' R' U' R' F R F'",
+      "U F R U' R' S U' R U R' f'"
+    ]
+  },
+  "OLL 39": {
+    "key": "OLL/001111100000011100010",
+    "algorithms": [
+      "f' r U r' U' r' F r S",
+      "U2 L F' L' U' L U F U' L'",
+      "R U R' F' U' F U R U2 R'"
+    ]
+  },
+  "OLL 40": {
+    "key": "OLL/011010110010001110000",
+    "algorithms": [
+      "R' F R U R' U' F' U R",
+      "U2 f R' F' R U R U' R' S'"
+    ]
+  },
+  "OLL 41": {
+    "key": "OLL/001110011010000101010",
+    "algorithms": [
+      "R U R' U R U2 R' F R U R' U' F'",
+      "F U R2 D R' U' R D' R2 F'"
+    ]
+  },
+  "OLL 42": {
+    "key": "OLL/010011101000010010101",
+    "algorithms": [
+      "R' U' R U' R' U2 R F R U R' U' F'",
+      "L' U' L U' L' U2 L F' L' U' L U F"
+    ]
+  },
+  "OLL 43": {
+    "key": "OLL/000011111000000010111",
+    "algorithms": [
+      "R' U' F' U F R",
+      "F U R U' R' F' R U2 R' U' R U' R'"
+    ]
+  },
+  "OLL 44": {
+    "key": "OLL/000110111010000000111",
+    "algorithms": [
+      "F U R U' R' F'",
+      "F U R U2 R' U R U2 R' U' F' U"
+    ]
+  },
+  "OLL 45": {
+    "key": "OLL/001111001000010101010",
+    "algorithms": [
+      "F R U R' U' F'",
+      "F2 R U' R' U R U R2 F' R F' U"
+    ]
+  },
+  "OLL 46": {
+    "key": "OLL/000111101000010000111",
+    "algorithms": [
+      "R' U' R' F R F' U R",
+      "L U L F' L' F U' L'"
+    ]
+  },
+  "OLL 47": {
+    "key": "OLL/000011010001101110010",
+    "algorithms": [
+      "F' L' U' L U L' U' L U F",
+      "F' L F U2 L' U' L U' L2 U2 L U"
+    ]
+  },
+  "OLL 48": {
+    "key": "OLL/000011010101100010011",
+    "algorithms": [
+      "F R U R' U' R U R' U' F'",
+      "F R' F' U2 R U R' U R2 U2 R' U'"
+    ]
+  },
+  "OLL 49": {
+    "key": "OLL/000011010100000011111",
+    "algorithms": [
+      "r U' r2 U r2 U r2 U' r",
+      "L U' L' U L2 F' L2 U' L U F L'"
+    ]
+  },
+  "OLL 50": {
+    "key": "OLL/000011010000001111110",
+    "algorithms": [
+      "r' U r2 U' r2 U' r2 U r'",
+      "R' U R U' R2 F R2 U R' U' F' R"
+    ]
+  },
+  "OLL 51": {
+    "key": "OLL/000111000000011101110",
+    "algorithms": [
+      "F U R U' R' U R U' R' F'",
+      "F' U' L' U L U' L' U L F"
+    ]
+  },
+  "OLL 52": {
+    "key": "OLL/000111000001111100010",
+    "algorithms": [
+      "R' F' U' F U' R U R' U R",
+      "R' U' R U' R' U F' U F R"
+    ]
+  },
+  "OLL 53": {
+    "key": "OLL/000011010101000111010",
+    "algorithms": [
+      "r' U' R U' R' U R U' R' U2 r",
+      "r' U2 R U R' U' R U R' U r"
+    ]
+  },
+  "OLL 54": {
+    "key": "OLL/000011010000101010111",
+    "algorithms": [
+      "r U R' U R U' R' U R U2 r'",
+      "r U2 R' U' R U R' U' R U' r'"
+    ]
+  },
+  "OLL 55": {
+    "key": "OLL/000111000000111000111",
+    "algorithms": [
+      "R' F U R U' R2 F' R2 U R' U' R",
+      "U R U2 R2 U' R U' R' U2 F R F'",
+      "R' F R U R U' R2 F' R2 U' R' U R U R'",
+      "F U' R2 D R' U2 R D' R2 U F'"
+    ]
+  },
+  "OLL 56": {
+    "key": "OLL/000111000101010101010",
+    "algorithms": [
+      "r U r' U R U' R' U R U' R' r U' r'",
+      "F R U R' U' R F' r U R' U' r'"
+    ]
+  },
+  "OLL 57": {
+    "key": "OLL/101111101000010000010",
+    "algorithms": [
+      "S R' F R S' R' F' R",
+      "U R U R' U' M' U R U' r'"
+    ]
+  },
+  "OLL Skip": {
+    "key": "OLL/111111111000000000000",
+    "algorithms": []
+  },
+  "PLL Skip": {
+    "key": "PLL/BBBRRRFFFLLL",
+    "algorithms": []
+  },
+  "Ra": {
+    "key": "PLL/BBLRFRLRFFLB",
+    "algorithms": [
+      "R U' R' U' R U R D R' U' R D' R' U2 R' U'",
+      "R U R' F' R U2 R' U2 R' F R U R U2 R'"
+    ]
+  },
+  "Rb": {
+    "key": "PLL/BLBFRRRFLLBF",
+    "algorithms": [
+      "R' U2 R U2 R' F R U R' U' R' F' R2",
+      "R2 F R U R U' R' F' R U2 R' U2 R"
+    ]
+  },
+  "T": {
+    "key": "PLL/BBLRLRLFFFRB",
+    "algorithms": [
+      "R U R' U' R' F R2 U' R' U' R U R' F'",
+      "F R U' R' U R U R2 F' R U R U' R'"
+    ]
+  },
+  "Ua": {
+    "key": "PLL/BBBRLRFRFLFL",
+    "algorithms": [
+      "M2 U M U2 M' U M2",
+      "R U' R U R U R U' R' U' R2",
+      "U2 R U R' U R' U' R2 U' R' U R' U R",
+      "L U L' U' R' U' R U2 L U' L' U' R' U R",
+      "L2 U' L' U' L U L U L U' L",
+      "U' R2 U' S' U2 S U' R2"
+    ]
+  },
+  "Ub": {
+    "key": "PLL/BBBRFRFLFLRL",
+    "algorithms": [
+      "M2 U' M U2 M' U' M2",
+      "U2 R' U R' U' R' U' R' U R U R2",
+      "R2 U R U R' U' R' U' R' U R'"
+    ]
+  },
+  "V": {
+    "key": "PLL/BBFLRRFLBRFL",
+    "algorithms": [
+      "R' U R' U' R D' R' D R' U D' R2 U' R2 D R2",
+      "R' U R' U' y R' F' R2 U' R' U R' F R F"
+    ]
+  },
+  "Y": {
+    "key": "PLL/BBFLFRFRBRLL",
+    "algorithms": [
+      "F R U' R' U' R U R' F' R U R' U' R' F R F'",
+      "F R' F R2 U' R' U' R U R' F' R U R' U' F'"
+    ]
+  },
+  "Z": {
+    "key": "PLL/BLBRFRFRFLBL",
+    "algorithms": [
+      "M2 U' M2 U' M' U2 M2 U2 M' U2",
+      "U M' U' M2 U' M2 U' M' U2 M2"
+    ]
+  }
+}

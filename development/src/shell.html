@@ -684,10 +684,41 @@ dialog .review-mark{display:inline-block;color:#975819;font:500 12px var(--ui)}
         <div class="mode" id="analysisTabs" role="group" aria-label="分析内容" hidden>
           <button id="trendTab" aria-pressed="true">成绩趋势</button>
           <button id="statsTab" aria-pressed="false">分段统计</button>
+          <button id="formulaTab" aria-pressed="false">公式分析</button>
         </div>
         <span id="analysisCount"></span>
         <button class="link" id="backTimer"><i data-icon="back"></i>返回计时器</button>
       </header>
+      <section id="formulaPanel" hidden aria-label="公式分析">
+        <div class="formula-tools">
+          <select id="formulaRange" aria-label="公式统计范围">
+            <option value="all">本组全部</option><option value="100">最近 100 把</option>
+            <option value="n">最近 N 把</option><option value="date">自选日期</option>
+            <option value="today">今天</option><option value="timed">现场</option><option value="import">导入</option>
+          </select>
+          <input type="number" id="formulaN" min="1" value="200" aria-label="最近把数" hidden>
+          <span id="formulaDates" hidden><input type="date" id="formulaFrom" aria-label="开始日期"> 至 <input type="date" id="formulaTo" aria-label="结束日期"></span>
+          <span id="formulaSize" role="status"></span>
+          <div class="formula-controls">
+            <input id="formulaQuery" type="search" placeholder="查找公式" aria-label="查找公式">
+            <select id="formulaOrder" aria-label="公式排序">
+              <option value="theory">理论频率从高到低</option><option value="name">公式顺序</option>
+              <option value="n">出现次数最多</option><option value="tps">TPS 最低</option>
+              <option value="pause">观察最慢</option><option value="exec">执行最慢</option>
+              <option value="gain">优先练习</option>
+            </select>
+            <label><input id="formulaArrows" type="checkbox" checked>置换箭头</label>
+          </div>
+        </div>
+        <div id="formulaCards"></div>
+        <details class="analysis-help">
+          <summary>统计口径</summary>
+          <p>范围以本组停表时间为准，最近 N 把先截取再核验。OLL 和 PLL 各以能可靠识别的局面为分母，含 Skip。理论频率按合法末层局面和旋转对称性计算。无记录时仍显示参考公式。</p>
+          <p>排除打乱错误、DNF、无可靠手序、底色待确认或无法验证终态的成绩。+2 仅接受可验证的手序，差一步的阶段只计已知局面。ZBLL 或无法分开的末层只计起始 OLL 局面。已知独立 OLL 后自然完成置换才计 PLL Skip，允许后续 AUF。</p>
+          <p>估时、缺时间戳、起表前开始、推断或未完成的阶段不计时。观察和执行沿用复盘分段，起手重复顶层调整归观察，最后一次对齐归执行。时间为均值 ± 总体标准差，总耗时逐次相加后统计。TPS 为有效执行总步数除以执行总秒数，Skip 不计算 TPS。</p>
+          <p>手法按可验证的等价手序合并，可能与实际指法不同。占比以该局面的出现次数为分母，撤销、过长或证据不足的手序不推荐。优先练习按实际频率乘以平均总耗时超过第 25 百分位的差值排序，至少需要 5 次有效计时。</p>
+        </details>
+      </section>
       <section id="phaseStats" hidden>
         <div class="stats-sheet">
           <div class="chart-title"><h3>分段统计 <small>秒</small></h3><span id="phaseCount"></span></div>

@@ -201,7 +201,7 @@ async function station(){
     const shown=filtered(group,filter)
     const valid=shown.filter(eligible)
     detail.cleanup?.setHistory?.(getHistory())
-    analysis.refresh(shown,classic(currentGroup)&&mode!=='blind')
+    analysis.refresh(shown,classic(currentGroup)&&mode!=='blind',group)
     const clean=valid.filter(r=>!r.dnf)
     const best=clean.reduce((v,r)=>Math.min(v,scoreMs(r)),Infinity)
     const mean=clean.reduce((s,x)=>s+scoreMs(x),0)/clean.length

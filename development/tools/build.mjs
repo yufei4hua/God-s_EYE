@@ -2,6 +2,7 @@ import {bundle} from './bundle.mjs'
 import {existsSync,mkdirSync,readFileSync,writeFileSync,renameSync} from 'node:fs'
 import {join} from 'node:path'
 import {generate} from './catalog.mjs'
+import {buildFormulas} from './formulas.mjs'
 import {root,sha256,lock,check,pack,jsonScript} from './assets.mjs'
 
 process.chdir(root)
@@ -49,7 +50,7 @@ const logo=readFileSync('src/logo.png').toString('base64')
 const shell=text('src/shell.html')
   .replace('src="logo.png"','src="data:image/png;base64,'+logo+'"')
   .replace('/*blindStyle*/',()=>text('src/blind.css')+'\n'+text('src/station.css'))
-const client=await bundle('src/local/app.js')
+const client='globalThis.GE_FORMULAS='+jsonScript(buildFormulas())+';\n'+await bundle('src/local/app.js')
 info.revision=sha256(client+assets.worker+assets.decoder+shell).slice(0,16)
 const values={GE_BUILD:info,GE_PHASES:JSON.parse(text('src/data/phases.json')),
   GE_CASES:cases,GE_NOTICES:text('THIRD_PARTY_NOTICES.txt')}

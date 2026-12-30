@@ -1,6 +1,7 @@
 import {$,btn,el,icon} from '../local/ui.js'
 import {groups,pairs,rolling} from './trends.js'
 import {phaseDashboard} from './phase-dashboard.js'
+import {formulaDashboard} from './formula-dashboard.js'
 import {drawChart} from './line-chart.js'
 
 const seconds=ms=>Number.isFinite(ms)?(Math.floor(ms/10)/100).toFixed(2):ms===Infinity?'DNF':'—'
@@ -16,16 +17,21 @@ export function analysisPage({openReview,back,filter,getHistory}){
   let selectedId,priorFilter,frame=0,focusId=null,pinned=false
   const hidden=new Set()
   const dashboard=phaseDashboard()
-  function switchTab(stats){
-    $('trendPanel').hidden=$('analysisCount').hidden=stats
-    $('phaseStats').hidden=!stats
-    pressed($('trendTab'),!stats)
-    pressed($('statsTab'),stats)
-    if(stats)dashboard(getHistory())
-    else update()
+  const formulas=formulaDashboard()
+  let tab='trend',groupRows=[]
+  function switchTab(name){
+    if(tab!==name)page.scrollTop=0
+    tab=name
+    $('trendPanel').hidden=$('analysisCount').hidden=name!=='trend'
+    $('phaseStats').hidden=name!=='stats'
+    $('formulaPanel').hidden=name!=='formula'
+    for(const button of $('analysisTabs').children)pressed(button,button.id===name+'Tab')
+    if(name==='formula')formulas.show(groupRows,scope.value)
+    else formulas.stop()
+    if(name==='stats')dashboard(getHistory())
+    if(name==='trend')update()
   }
-  $('trendTab').onclick=()=>switchTab(false)
-  $('statsTab').onclick=()=>switchTab(true)
+  for(const name of ['trend','stats','formula'])$(name+'Tab').onclick=()=>switchTab(name)
   scope.replaceChildren(...Array.from($('filter').options,option=>option.cloneNode(true)))
   scope.onchange=()=>filter(scope.value)
   $('backTimer').onclick=back
@@ -161,13 +167,14 @@ export function analysisPage({openReview,back,filter,getHistory}){
     }
   })
   for(const id of ['totalChart','stageChart'])resize.observe($(id))
-  function refresh(shown,canCompare){
+  function refresh(shown,canCompare,all=shown){
     if(page.hidden)return
     if(priorFilter!==$('filter').value)selectedId=null
     scope.value=priorFilter=$('filter').value
     rows=shown
+    groupRows=all
     $('analysisTabs').hidden=!canCompare
-    switchTab(canCompare&&!$('phaseStats').hidden)
+    switchTab(canCompare?tab:'trend')
   }
   return {
     refresh,
@@ -183,7 +190,8 @@ export function analysisPage({openReview,back,filter,getHistory}){
         page.scrollIntoView({block:'nearest'})
       }else{
         cancelAnimationFrame(frame)
-        points=[];rows=[];pinned=false
+        formulas.stop()
+        points=[];rows=[];groupRows=[];pinned=false
         selectedId=null
         const node=focusId==='trend'?$('trend'):$('openAnalysis')
         node.focus({preventScroll:true});node.blur()

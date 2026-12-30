@@ -1,4 +1,4 @@
-import {FRAMES,opposite} from './view-math.js'
+import {FRAMES,opposite,permutation} from './view-math.js'
 import {replayTimes} from './model-state.js'
 import {faces,solved} from './phases.js'
 import physics from '../../../../vendor/min2phase.js'
@@ -11,22 +11,32 @@ const oriented=s=>s.startsWith('UUUUUUUUU')
 
 // 先把实际底色转到底下，重命名六个中心。枚举四个正面和四种顶层预调整。
 // OLL 只看顶色贴纸朝向，PLL 比较侧面排列。镜像和逆公式不能当成旋转。
-export function signature(state,bottom,stage){
+// 保留完整的旋转轨道用于计算理论频率。只有合法的已定向 / 已置换状态才是 Skip。
+export function layerPatterns(state,bottom,stage){
   if(!stages.includes(stage)||!faces.includes(bottom)||bottom?.length!==1||
     !/^[URFDLB]{54}$/.test(state))return null
-  let key=null
+  const keys=new Set(),turn=permutation('U')
   for(const g of FRAMES){
     if(g.top!==opposite(bottom))continue
-    let s=Array.from(g.indices,i=>g.toLocal[faces.indexOf(state[i])]).join('')
-    if(lower.some(i=>s[i]!==solved[i])||oriented(s)!==(stage==='PLL'))return null
-    for(let turn=0;turn<4;turn++){
-      if(s===solved)return null
-      const code=stage==='OLL'?upper.map(i=>s[i]==='U'?1:0).join(''):side.map(i=>s[i]).join('')
-      if(key===null||code<key)key=code
-      s=physics.applyMove(s,'U')
+    let s=Array.from(g.indices,i=>g.toLocal[faces.indexOf(state[i])])
+    if(lower.some(i=>s[i]!==solved[i])||stage==='PLL'&&!oriented(s.join('')))return null
+    for(let i=0;i<4;i++){
+      const code=stage==='OLL'?upper.map(j=>s[j]==='U'?1:0).join(''):side.map(j=>s[j]).join('')
+      keys.add(stage+'/'+code)
+      s=Array.from(turn,j=>s[j])
     }
   }
-  return key?stage+'/'+key:null
+  return keys
+}
+export function layerKey(state,bottom,stage){
+  const keys=layerPatterns(state,bottom,stage)
+  return keys?[...keys].sort()[0]:null
+}
+const skips=new Set(stages.map(name=>layerKey(solved,'D',name)))
+// 高手实例的旧索引不收录 Skip。
+export function signature(state,bottom,stage){
+  const key=layerKey(state,bottom,stage)
+  return skips.has(key)?null:key
 }
 
 // 使用原始动作的完成时间，不把选手视角里的转体计入分段或原片时间轴。

@@ -21,7 +21,7 @@ function windows(events,hz){
 }
 // 原始手序按固定色轴记录，选手的 U 层是十字底色的对面。换握转体只在回放时插入。
 // 只检查本段开头，连续顶层转动的最后一步用于对齐公式，其余归入段前观察。
-function observationCount({name,start,end},events,top){
+export function observationCount({name,start,end},events,top){
   if(!/^(F2L [1-4]|OLL|PLL|ZBLL)$/.test(name))return 0
   let i=start
   while(i<end){
