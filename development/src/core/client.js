@@ -234,7 +234,7 @@ export class Processor {
     try{return await this.solve(task)}
     finally{clearTimeout(timer)}
   }
-  async solve({id,initial,opts,file,live,deep=true,mark,poseOnly=false,review=false,deadline}){
+  async solve({id,initial,opts,file,live,deep=true,mark,poseOnly=false,review=false,deadline,conflict}){
     if(!hasClassic()||typeof initial!=='string'||!/^[URFDLB]{54}$/.test(initial))
       throw Error('需要三阶模型与有效初态')
     let result,fall
@@ -255,7 +255,7 @@ export class Processor {
     try{
       const seed=result?.seed
       if(seed)delete result.seed
-      const offline=await this.enqueue({id,initial,opts,file,deep,mark,poseOnly,review,fall,deadline,seed})
+      const offline=await this.enqueue({id,initial,opts,file,deep,mark,poseOnly,review,fall,deadline,seed,conflict})
       if(offline.info?.resumeMs!=null&&offline.ok){
         offline.attempts=[...result.attempts,...offline.attempts]
         return offline
@@ -352,8 +352,9 @@ export class Processor {
       catch(e){this.offline.close();throw e}
       if(job.cancelled)throw cancelled()
       this.prioritize()
+      const policy=Number.isFinite(deadline)?{until:performance.timeOrigin+deadline,review:job.review,conflict:job.conflict}:null
       const answer=await this.offline.ask(job.poseOnly?'measure':'video',
-        {file:blob.slice(0,blob.size,blob.type),opts,initial,deep,mark})
+        {file:blob.slice(0,blob.size,blob.type),opts,initial,deep,mark,policy})
       if(job.resumeMs!=null&&answer.info){
         answer.info.resumeFailedMs=job.resumeMs
         answer.info.resumeIssue=job.resumeIssue

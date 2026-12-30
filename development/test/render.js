@@ -116,7 +116,7 @@ window.resumeTest=async()=>{
 window.offlineTest=async(mark,automatic=true)=>{
   const {file,initial}=window.movie
   const opts={model:'A',locator:'auto'}
-  const answer=await client.ask('video',{file,initial,opts,deep:true,mark,automatic})
+  const answer=await client.ask('video',{file,initial,opts,deep:true,mark,policy:automatic?{until:performance.timeOrigin+performance.now()+30000}:null})
   const {info,events,ok,reason,stopCheck}=answer
-  return {info,ok,reason,stopCheck,events,aligned:events?.every(e=>e.sec===answer.times[e.frame])}
+  return {info,ok,reason,stopCheck,events,viewTrace:answer.viewTrace,aligned:events?.every(e=>e.sec===answer.times[e.frame])}
 }

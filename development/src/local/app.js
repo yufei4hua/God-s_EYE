@@ -89,6 +89,7 @@ async function station(){
       }
     },
     progress:(id,p)=>{
+      if(progress.get(id)?.penalty&&!p.penalty)p.penalty=progress.get(id).penalty
       progress.set(id,p)
       detail.updateProgress(id,p)
       if(timer.phase==='idle')hint()
@@ -351,7 +352,8 @@ async function station(){
       if(!record.imported&&!mark.blind&&!mark.estimated&&record.sync?.tailMs===captureTailMs)
         mark.tailMs=captureTailMs
       const deadline=again?undefined:(record.imported?before:record.stopped_at-performance.timeOrigin)+autoSolveMs
-      const task=processor.submit({id,initial:record.initial,file,opts:options,live,mark,deadline})
+      const task=processor.submit({id,initial:record.initial,file,opts:options,live,mark,deadline,
+        conflict:record.verification?.status==='wrong'})
       changed(id).catch(e=>toast(e.message))
       const result=await task
       const update=record.mode==='blind'?finishBlind(record,result):await finish(record,result)
@@ -377,8 +379,10 @@ async function station(){
     }catch(e){
       if(e===skipped||e===solveTimeout){
         // 重算期间只改过任务状态和选项。跳过时原手序、判罚和录像均保持不变。
+        const gate=record.stopCheck?.status==='pending'?{status:'assumed'}:record.stopCheck
+        const confirmed=e===solveTimeout?progress.get(id)?.penalty:null
         const patch=again?{analysis:record.analysis,options:record.options,jobStarted:record.jobStarted}:
-          {analysis:'skipped',solveTimedOut:e===solveTimeout,stopCheck:record.stopCheck?.status==='pending'?{status:'assumed'}:record.stopCheck}
+          {analysis:'skipped',solveTimedOut:e===solveTimeout,stopCheck:confirmed??gate}
         if(await store.update(id,patch)&&again)toast('已跳过重新解算，保留原结果')
         return
       }

@@ -21,6 +21,7 @@ export async function encodePoints(clip,info,origin){
     roi_columns:['center_x','center_y','width','height'],coordinates:'normalized_image_top_left',
     columns:['x','y','color','confidence','r','g','b','center','white','red','green','yellow','orange','blue'],
     colors:{U:'white',R:'red',F:'green',D:'yellow',L:'orange',B:'blue'}}
+  if(info.omitted)schema.frame_offset=info.omitted
   // 分段生成，避免长片的整个对象树和副本同时驻留。
   const parts=[JSON.stringify(schema).slice(0,-1)+',"frames":[']
   const rows=clip.corrected||clip.rows

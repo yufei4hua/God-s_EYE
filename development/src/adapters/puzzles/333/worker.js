@@ -14,6 +14,7 @@ import { Engine } from './vision/engine.js'
 import {packPose} from './vision/view-evidence.js'
 import { Tracker } from './vision/track.js'
 
+import {visionStart,restoreTimeline,reviewLimit} from './vision/offline-policy.js'
 import {searchWindow} from './vision/search-window.js'
 import {checkStop,tailSupport,confirmedInTime} from './vision/stop.js'
 const engine=new Engine()
@@ -141,8 +142,11 @@ class Clip {
     const assist=tailSupport(this.times,this.rows,row=>engine.grid(row),mark,stopCheck)
     info.gateMs=tick()-gateStart
     const before=tick()
+    const search=(rows,cut,solve)=>searchWindow(rows,this.times,cut,mark,solve,this.trimmed)
     const progress=(label,done,total)=>emit('progress',{label:this.first?'复用实时格心 · '+label:this.review?'复查 · '+label:label,done,total})
     const penalty=stopCheck?.status==='plus2'?stopCheck:null
+    // 即使恢复缺一步的手序耗尽预算，也要保留已经确认的停表判罚。
+    if(penalty&&!blind)emit('progress',{label:'已识别 +2，搜索手序',penalty})
     const until=ms=>this.times.findLastIndex(t=>t<=mark.at+ms/1000+.00001)+1
     let cut=blind||penalty?until(mark.slack):mark?.tailMs?until(motionTailMs):n
     let result
@@ -150,8 +154,9 @@ class Clip {
     if(assist){
       const extended=until(mark.tailMs)
       try{
-        const trial=searchWindow(this.rows,this.times,extended,mark,rows=>
+        const trial=search(this.rows,extended,rows=>
           engine.solve(rows,hz,initial,progress,deep))
+        if(trial.searchWindow?.boundary)info.tailBoundary=true
         if(confirmedInTime(trial,this.times,mark)){
           result=trial
           cut=extended
@@ -165,7 +170,7 @@ class Clip {
     }
     try{
       if(cut<4)throw Error('停表前没有足够的有效帧')
-      result??=searchWindow(this.rows,this.times,cut,mark,rows=>
+      result??=search(this.rows,cut,rows=>
         engine.solve(rows,hz,initial,progress,deep,false,
           blind?{mark,gate:stopCheck,times:this.times}:null,false,penalty))
     }catch(error){
@@ -178,7 +183,7 @@ class Clip {
       if(light.retry){
         const start=tick()
         const corrected=rebalance(this.rows)
-        const adjusted=searchWindow(corrected,this.times,cut,mark,rows=>
+        const adjusted=search(corrected,cut,rows=>
           engine.solve(rows,hz,initial,(label,done,total)=>progress('红橙校正 · '+label,done,total),deep,true))
         light.ms=tick()-start
         light.ok=adjusted.ok
@@ -220,7 +225,7 @@ async function attach(answer,clip,origin='recorded'){
   catch(e){answer.info.traceIssue=e.message||'无法保存感知结果'}
   return answer
 }
-async function video(file,opts,initial,deep,mark,poseOnly=false,pointsOnly=false) {
+async function video(file,opts,initial,deep,mark,poseOnly=false,pointsOnly=false,policy=null) {
   const input=new Input({source:new BlobSource(file),formats:ALL_FORMATS})
   try{
     const track=await input.getPrimaryVideoTrack()
@@ -234,8 +239,10 @@ async function video(file,opts,initial,deep,mark,poseOnly=false,pointsOnly=false
     const rate=health.hz
     const step=Math.max(1,Math.ceil(rate/61),Math.ceil(duration*rate/7160))
     const hz=rate/step
+    let from=visionStart(mark,duration)
+    const remaining=()=>policy?policy.until-performance.timeOrigin-tick():Infinity
     // 多遍解码使用相同的采样与 PTS 去重规则。所有阶段都只读本段视频。
-    async function visit(take){
+    async function visit(take,prefix){
       const sink=new VideoSampleSink(track)
       let decoded=0,last=-1
       for await(const sample of sink.samples()){
@@ -244,6 +251,10 @@ async function video(file,opts,initial,deep,mark,poseOnly=false,pointsOnly=false
           const stamp=Math.max(0,sample.timestamp-first)
           if(!Number.isFinite(stamp)||stamp<=last)continue
           last=stamp
+          if(stamp<from-1e-8){
+            prefix?.push(stamp)
+            continue
+          }
           await cooperate()
           await take(sample,stamp)
         }finally{sample.close()}
@@ -254,21 +265,52 @@ async function video(file,opts,initial,deep,mark,poseOnly=false,pointsOnly=false
     async function decode(clip){
       clip.duration=duration
       const tracker=clip.tracker
-      const decoded=await visit((sample,stamp)=>clip.append(sample,stamp))
+      const prefix=[]
+      const decoded=await visit((sample,stamp)=>clip.append(sample,stamp),prefix)
+      clip.trimmed=prefix.length>0
       if(clip.review&&tracker.i!==tracker.times.length)throw Error('原片复查帧数不一致')
       const out=await clip.finish(initial,deep,mark,poseOnly,pointsOnly)
       if(poseOnly)return out
+      restoreTimeline(out,prefix)
+      out.info.sparseRatio=clip.rows.filter(r=>r.matrix.length<10*22).length/clip.rows.length
       if(!clip.review||out.ok||hasStopPenalty(out.stopCheck))clips.set(out,clip)
       out.info.decoded=decoded
       out.info.stride=step
       return out
     }
     const begin=tick()
-    const primary=await decode(new Clip(opts,hz,false))
+    let primary
+    try{primary=await decode(new Clip(opts,hz,false))}
+    catch(error){
+      if(!from)throw error
+      // 起表附近断帧导致短窗口没有足够画面，恢复旧版的全片解码。
+      from=0
+      primary=await decode(new Clip(opts,hz,false))
+      primary.info.windowIssue=error.message
+      primary.info.wall=tick()-begin
+    }
+    const short=primary.info
+    if(from&&short.omitted&&!primary.ok&&(short.tailBoundary||short.searchWindow?.boundary||
+      !policy&&primary.stopCheck?.status!=='unsolved')){
+      from=0
+      emit('progress',{label:'按完整时间轴重新定位'})
+      primary=await decode(new Clip(opts,hz,false))
+      const info=primary.info
+      info.windowIssue=short.searchWindow?.reason||'短窗口未解出手序'
+      info.processedFrames=info.frames+short.processedFrames
+      for(const field of ['tracking','inference','search','processing','parallelFrames'])
+        info[field]=(info[field]||0)+(short[field]||0)
+      info.wall=tick()-begin
+    }
     if(poseOnly)return primary
     if(pointsOnly)return attach(primary,clips.get(primary),'recomputed')
     // 仅在离线深搜失败时重定位。手选框和已经复原的路径不改动。
     if(hasStopPenalty(primary.stopCheck)||primary.ok||!deep||opts.roi||mark?.blind&&primary.events?.length)return attach(primary,clips.get(primary))
+    const limit=reviewLimit(mark?.blind?null:policy,primary.info,remaining())
+    if(limit){
+      primary.info.reviewSkipped=limit
+      return attach(primary,clips.get(primary))
+    }
     const before=tick()
     const passes=[primary]
     let issue
@@ -287,11 +329,12 @@ async function video(file,opts,initial,deep,mark,poseOnly=false,pointsOnly=false
           notice=now
         }
       })
-      if(!tracker.seal())issue='未找到持续的魔方区域'
+      if(policy&&remaining()<primary.info.inference)issue='剩余时间不足以重新推理'
+      else if(!tracker.seal())issue='未找到持续的魔方区域'
       else{
         const extra=await decode(clip)
         passes.push(extra)
-        if(!extra.ok&&!hasStopPenalty(extra.stopCheck)){
+        if(!extra.ok&&!hasStopPenalty(extra.stopCheck)&&(!policy||mark?.blind)){
           // 不缓存全片像素。用预测格心校正候选框，再按同一时间轴从原片取样。
           const t=tick()
           const boxes=geometryPath(tracker.boxes,clip.rows,hz,tracker.scale.pad)
@@ -313,7 +356,8 @@ async function video(file,opts,initial,deep,mark,poseOnly=false,pointsOnly=false
       reviewPoints:all[1]?.points,geometryPoints:all[2]?.points,light:all[2]?.light,passes:all.length}
     for(const k of ['tracking','inference','search','processing'])
       info[k]=all.reduce((sum,x)=>sum+x[k],0)
-    info.processedFrames=all.reduce((sum,x)=>sum+x.frames,0)
+    info.processedFrames=all.reduce((sum,x)=>sum+(x.processedFrames??x.frames),0)
+    info.parallelFrames=all.reduce((sum,x)=>sum+(x.parallelFrames||0),0)
     info.memory=Math.max(...all.map(x=>x.memory))
     info.wall=tick()-begin
     info.passes=passes.map(passLog)
@@ -387,7 +431,7 @@ async function command(msg){
       await cooperate()
       parallel(msg.opts.model)
       await network.open(msg.opts.model)
-      return await video(msg.file,msg.opts,msg.initial,msg.deep,msg.mark)
+      return await video(msg.file,msg.opts,msg.initial,msg.deep,msg.mark,false,false,msg.policy)
     default:throw Error('未知计算任务')
   }
 }

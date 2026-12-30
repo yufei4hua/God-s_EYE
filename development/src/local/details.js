@@ -91,6 +91,9 @@ function stats(result,health){
   }
   if(!info)return detail
   pair('取景',({auto:'自动跟踪',manual:'固定区域',focus:'小目标跟踪',review:'全片轨迹',geometry:'格心校准'})[info.locator]+' · 平均 '+info.points.toFixed(1)+' 个格心')
+  if(info.omitted)pair('观察期预过滤','省去 '+info.omitted+' 帧定位与推理 · 实际推理 '+info.processedFrames+' 帧')
+  if(info.windowIssue)pair('恢复全片取景',info.windowIssue)
+  if(info.reviewSkipped)pair('未继续自动复查',info.reviewSkipped)
   if(info.resumeMs!=null)pair('复用实时格心','续搜成功 · '+ms(info.resumeMs))
   if(info.resumeFailedMs!=null)pair('复用实时格心',(info.resumeIssue||'未找到完整手序')+' · '+ms(info.resumeFailedMs))
   if(info.review){
@@ -103,7 +106,11 @@ function stats(result,health){
   pair('感知推理',ms(info.inference)+' · '+((info.processedFrames||info.frames)*1000/Math.max(1,info.inference)).toFixed(1)+' FPS')
   if(info.gateMs!=null)pair('停表画面核验',info.gateMs.toFixed(1)+' 毫秒')
   const range=info.searchWindow
-  if(range)pair('手序搜索范围',range.offset?'起表前 '+range.bufferMs+' 毫秒起 · 跳过 '+range.offset+' 帧观察画面':'已回退至全程搜索 · '+range.reason)
+  if(range){
+    const from='起表前 '+range.bufferMs+' 毫秒起 · '
+    pair('手序搜索范围',range.offset?from+(range.reason||'跳过 '+range.offset+' 帧观察画面'):
+      '已回退至全程搜索 · '+range.reason)
+  }
   if(result.inspectionEvents?.length)pair('排除的观察期动作',result.inspectionEvents.map(e=>e.move).join(' ')+' · 白顶绿前')
   pair('几何与搜索',ms(info.search))
   if(Number.isFinite(info.poseMs))pair('其中 · 姿态提取',info.poseMs.toFixed(1)+' 毫秒')
