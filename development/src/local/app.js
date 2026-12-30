@@ -10,7 +10,7 @@ import {Camera} from '../capture/camera.js'
 import {sourceTags} from '../capture/devices.js'
 import {diagnosticSelection} from './diagnostic-export.js'
 import {Ledger,SessionLedger,space,storedBytes,withJob} from '../storage/ledger.js'
-import {Processor} from '../core/client.js'
+import {Processor,autoSolveMs,solveTimeout,reviewPreempted} from '../core/client.js'
 import {Details,active,badge} from './details.js'
 import {finish,analyze,solved} from '../adapters/puzzles/333/review/phases.js'
 import {practiceModes,groupKey,editGroups} from '../storage/practice-groups.js'
@@ -312,15 +312,16 @@ async function station(){
     if(processor.videoJobs.includes(job))processor.cancel(job.id,skipped)
   }
   // 过载时优先交付已经复原的实时手序。复查只补充诊断，不改写成绩、判定和复盘。
-  async function reviewLive(id,jobStarted,initial,file,opts,mark,result){
+  async function reviewLive(id,jobStarted,initial,file,opts,mark,result,deadline){
     let review
     try{
-      const answer=await processor.submit({id:'review:'+id,initial,file,opts,mark,review:true})
+      const answer=await processor.submit({id:'review:'+id,initial,file,opts,mark,review:true,deadline})
       const {ok,reason,info,attempts,method,stopCheck}=answer
       const same=ok&&answer.events.map(e=>e.move).join(' ')===result.events.map(e=>e.move).join(' ')
       review={ok,reason,info,attempts,method,stopCheck,same}
     }catch(e){
-      if(e===skipped)review={skipped:true}
+      if(e===solveTimeout)review={timedOut:true}
+      else if(e===skipped||e===reviewPreempted)review={skipped:true}
       else if(e.name==='AbortError')return
       else review={ok:false,reason:e.message}
     }
@@ -349,7 +350,8 @@ async function station(){
         at:record.sync?.start+record.duration_ms/1000,slack:record.imported?35:160}
       if(!record.imported&&!mark.blind&&!mark.estimated&&record.sync?.tailMs===captureTailMs)
         mark.tailMs=captureTailMs
-      const task=processor.submit({id,initial:record.initial,file,opts:options,live,mark})
+      const deadline=again?undefined:(record.imported?before:record.stopped_at-performance.timeOrigin)+autoSolveMs
+      const task=processor.submit({id,initial:record.initial,file,opts:options,live,mark,deadline})
       changed(id).catch(e=>toast(e.message))
       const result=await task
       const update=record.mode==='blind'?finishBlind(record,result):await finish(record,result)
@@ -359,6 +361,7 @@ async function station(){
       update.result.stopMark=mark
       update.result.build=globalThis.GE_BUILD?.revision
       update.lastRetry=null
+      if(record.solveTimedOut)update.solveTimedOut=false
       if(again&&record.result?.ok&&!update.result.ok&&(!hasStopPenalty(update.stopCheck)||
         plusTwo(record)&&update.stopCheck?.status==='plus2')){
         await store.update(id,{analysis:'ready',options:record.options,
@@ -369,13 +372,13 @@ async function station(){
         if(!again&&!record.imported)update.result.feedback=performance.timeOrigin+performance.now()-record.stopped_at
         const saved=await store.update(id,update)
         if(saved&&update.result.reviewRequested)
-          reviewLive(id,patch.jobStarted,record.initial,file,options,mark,result).catch(e=>toast('原片复查 · '+e.message))
+          reviewLive(id,patch.jobStarted,record.initial,file,options,mark,result,deadline).catch(e=>toast('原片复查 · '+e.message))
       }
     }catch(e){
-      if(e===skipped){
+      if(e===skipped||e===solveTimeout){
         // 重算期间只改过任务状态和选项。跳过时原手序、判罚和录像均保持不变。
         const patch=again?{analysis:record.analysis,options:record.options,jobStarted:record.jobStarted}:
-          {analysis:'skipped',stopCheck:record.stopCheck?.status==='pending'?{status:'assumed'}:record.stopCheck}
+          {analysis:'skipped',solveTimedOut:e===solveTimeout,stopCheck:record.stopCheck?.status==='pending'?{status:'assumed'}:record.stopCheck}
         if(await store.update(id,patch)&&again)toast('已跳过重新解算，保留原结果')
         return
       }
@@ -480,7 +483,7 @@ async function station(){
     }else if(record?.manualStop&&!record.wrong){
       tip.textContent='停表已手动核验通过'
     }else if(record?.analysis==='skipped'&&!record.result&&!record.wrong){
-      tip.textContent='已跳过解算 · 成绩已保留'
+      tip.textContent=record.solveTimedOut?'自动解算超时 · 成绩已保留':'已跳过解算 · 成绩已保留'
     }else if(record&&!record.wrong&&['pending','assumed'].includes(record.stopCheck?.status)){
       tip.textContent='按复原计 · '+(record.result?.ok?'已解出手序':'未解出完整手序')
     }else if(mode==='blind'&&record?.result?.blind?.complete)tip.textContent='已校验整段 · '+record.result.blind.total+' 组 · 点击成绩复盘'

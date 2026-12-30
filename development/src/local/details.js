@@ -26,7 +26,7 @@ export function badge(r){
   if(!active(r)&&r.mode==='blind'&&r.result?.blind?.total)return [r.result.blind.total+' 组',r.dnf?'warning':'good']
   if(!active(r)&&r.stopCheck?.status==='unsolved')return ['未复原','warning']
   if(!active(r)&&!r.dnf&&r.manualStop)return ['手动通过','good']
-  if(r.analysis==='skipped'&&!r.result&&!r.dnf)return ['已跳过','quiet']
+  if(r.analysis==='skipped'&&!r.result&&!r.dnf)return [r.solveTimedOut?'解算超时':'已跳过','quiet']
   if(!active(r)&&!r.dnf&&['pending','assumed'].includes(r.stopCheck?.status)&&!r.result?.ok)return ['按复原计','quiet']
   if(r.dnf)return [r.prestart?.count?'抢起表':'未复原','warning']
   if(r.analysis==='ready'&&!classic(r))return [r.result?.origin==='manual'?'手录 '+r.result.events.length+' 步':r.result.events.length+' 步','good']
@@ -62,7 +62,8 @@ function explain(box,record){
   if(r?.fallback)warn(r.fallback+(r.info?.source==='file'?'，已用原片解算。':'。'))
   if(record.liveDisabled)warn('本把关闭了同步识别，停表后从原片开始解算。')
   if(record.analysis==='skipped'&&!r&&!record.wrong)
-    warn('已手动跳过解算，保留原计时。'+(record.media==='ready'?'可用下方的「重新解算」再试。':''))
+    warn((record.solveTimedOut?'自动解算已达 30 秒上限，保留原计时。':'已手动跳过解算，保留原计时。')+
+      (record.media==='ready'?'可用下方的「重新解算」再试，手动重算不限时。':''))
   if(r?.tailCaution)warn(tailMessage(r.tailCaution),'late-alert')
   if(r?.events?.some(e=>e.inferred))warn('带 * 的步骤由末层手法和画面联合推断。')
   const issue=record.media==='ready'&&record.videoHealth?.issue
@@ -127,13 +128,14 @@ export class Details {
     if(!this.reviewNote)return
     if(review)this.latest.result.backgroundReview=review
     const text=!review?'实时识别跳帧较多，已先显示实时手序。后台复查尚无结果。':
+      review.timedOut?'自动复查已达 30 秒上限，保留实时手序与判定。':
       review.skipped?'已跳过原片复查，保留实时手序与判定。':
       review.stopCheck?.status==='plus2'?'原片复查提示停表时可能还差一步，请核对后决定是否判 +2。已保留实时判定。':
       review.stopCheck?.status==='unsolved'?'原片复查提示停表未复原，请核对录像。已保留实时判定。':
       !review.ok?'原片复查未能确认手序，已保留实时结果。':
       review.same?'原片复查与实时手序一致。':'原片复查与实时手序有差异，请核对录像。已保留实时结果。'
     this.reviewNote.textContent=text
-    this.reviewNote.className=review&&!review.same&&!review.skipped?'late-alert':'note'
+    this.reviewNote.className=review&&!review.same&&!review.skipped&&!review.timedOut?'late-alert':'note'
     const job=!review&&this.processor.videoJobs.find(j=>j.review&&j.recordId===this.id)
     if(job)this.reviewNote.append(btn('跳过复查',()=>this.skip(job),'skip-solve'))
   }

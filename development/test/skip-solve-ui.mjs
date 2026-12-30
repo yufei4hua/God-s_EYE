@@ -71,10 +71,17 @@ await run('GodsEye-Wired-Blind.html',async page=>{
   await page.waitForFunction(()=>document.querySelector('#captureHint').innerText.includes('复查'))
   await page.screenshot({path:'assets/skip-solve.png'})
   const [before]=await read()
+  const timeout=process.env.GE_TIMEOUT==='1'
   await page.click('#reviewDismiss')
-  await page.click('#skipSolve')
+  if(!timeout)await page.click('#skipSolve')
+  await page.waitForFunction(label=>document.querySelector('.score .badge').innerText===label,
+    {timeout:35000},timeout?'解算超时':'已跳过')
+  if(timeout){
+    const elapsed=await page.evaluate(()=>performance.timeOrigin+performance.now())-before.stopped_at
+    console.log('自动解算截止',Math.round(elapsed),'ms')
+    assert(elapsed>=29950&&elapsed<32000)
+  }
   await wait('#verification[data-status=tracking]')
-  await page.waitForFunction(()=>document.querySelector('.score .badge').innerText==='已跳过')
   assert.equal(await page.evaluate(()=>window.stops),1)
   assert.equal(await page.$eval('body',e=>e.dataset.phase),'idle')
   assert.equal(await page.$eval('#digits',e=>e.getAttribute('aria-label')),time)
@@ -87,11 +94,17 @@ await run('GodsEye-Wired-Blind.html',async page=>{
   assert(!row.dnf&&!row.wrong&&row.size>0&&row.media==='ready')
   const [copy]=await parseBackup(JSON.stringify({version:1,records:[row]}))
   assert.equal(copy.analysis,'skipped')
+  assert.equal(!!copy.solveTimedOut,timeout)
   await page.click('.score')
   await wait('.record-tools')
   await clickName('重新解算')
   await wait('#reviewDialog .skip-solve')
   await page.waitForFunction(()=>document.querySelector('#captureHint').innerText.includes('复查'))
+  if(timeout){
+    await pause(31000)
+    assert.equal(await page.evaluate(()=>window.stops),1)
+    assert(await page.$('#reviewDialog .skip-solve'))
+  }
   await page.click('#reviewDialog .skip-solve')
   await wait('.record-tools')
   assert.equal(await page.evaluate(()=>window.stops),2)

@@ -46,7 +46,10 @@ async function recover(source,sub=false){
     media_note:'从本地备份恢复，备份不包含录像。',wrong:!!source.wrong,manualFlag:!!source.manualFlag}
   if(['usb','computer','builtin','external','phone'].includes(source.camera))row.camera=source.camera
   if(Number.isFinite(source.inspection_ms))row.inspection_ms=source.inspection_ms
-  if(source.analysis==='skipped'&&!source.result)row.analysis='skipped'
+  if(source.analysis==='skipped'&&!source.result){
+    row.analysis='skipped'
+    if(source.solveTimedOut===true)row.solveTimedOut=true
+  }
   if(!classic(source)){
     if(source.result?.ok){
       const r=source.result

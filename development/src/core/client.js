@@ -67,6 +67,9 @@ export class LocalWorker {
   }
 }
 
+export const autoSolveMs=30000
+export const reviewPreempted=new DOMException('优先处理待解算录像','AbortError')
+export const solveTimeout=new DOMException('自动解算已达 30 秒上限','TimeoutError')
 const cancelled=()=>new DOMException('已取消本次解算','AbortError')
 const trace=answer=>answer&&({ok:answer.ok,reason:answer.reason,info:answer.info,
   attempts:answer.attempts,method:answer.method,stopCheck:answer.stopCheck})
@@ -207,12 +210,27 @@ export class Processor {
       if(run.cancelled)throw cancelled()
       const backlog=run.unread
       const result=await run.lane.worker.ask('end',{initial,mark})
+      if(run.cancelled)throw cancelled()
       if(run.error)throw run.error
       Object.assign(result.info,{drops:run.drops,peak:run.peak,backlog})
       return result
     }finally{this.release(run)}
   }
-  async submit({id,initial,opts,file,live,deep=true,mark,poseOnly=false,review=false}){
+  // 现场任务共用停表时确定的绝对截止点。由主线程终止 Worker，
+  // 即使同步 Wasm 搜索占满线程、还在等文件封装或排队也可以取消。
+  async submit(task){
+    const {id,live,deadline}=task
+    if(!Number.isFinite(deadline))return this.solve(task)
+    const remaining=deadline-performance.now()
+    if(remaining<=0){
+      if(live)this.cancelLive(live)
+      throw solveTimeout
+    }
+    const timer=setTimeout(()=>this.cancel(id,solveTimeout),Math.ceil(remaining))
+    try{return await this.solve(task)}
+    finally{clearTimeout(timer)}
+  }
+  async solve({id,initial,opts,file,live,deep=true,mark,poseOnly=false,review=false,deadline}){
     if(!hasClassic()||typeof initial!=='string'||!/^[URFDLB]{54}$/.test(initial))
       throw Error('需要三阶模型与有效初态')
     let result,fall
@@ -226,12 +244,12 @@ export class Processor {
         }
         fall='流式识别未复原'
       }catch(e){
-        if(live.cancelled)throw cancelled()
+        if(live.cancelled)throw live.cancelReason??cancelled()
         fall='实时识别未完成 · '+e.message
       }
     }
     try{
-      const offline=await this.enqueue({id,initial,opts,file,deep,mark,poseOnly,review,fall})
+      const offline=await this.enqueue({id,initial,opts,file,deep,mark,poseOnly,review,fall,deadline})
       if(!fall)return offline
       const useFile=hasStopPenalty(offline.stopCheck)||offline.ok||!mark?.blind||!result?.events?.length||offline.events?.length
       const chosen=useFile?offline:result
@@ -239,7 +257,7 @@ export class Processor {
       chosen.alternative=trace(useFile?result:offline)
       return chosen
     }catch(e){
-      if(e.name==='AbortError'||!fall)throw e
+      if(e===solveTimeout||e.name==='AbortError'||!fall)throw e
       if(!result)throw Error(fall+'，录像复查失败 · '+e.message)
       result.fallback=fall
       result.alternative={ok:false,reason:e.message}
@@ -253,6 +271,8 @@ export class Processor {
   enqueue(task){
     return new Promise((resolve,reject)=>{
       const job={...task,recordId:task.review?task.id.slice('review:'.length):task.id,resolve,reject}
+      // 已有实时结果的后台复核不能挡住等待成绩的任务。
+      if(!job.review&&this.job?.review)this.cancel(this.job.id,reviewPreempted)
       const i=this.jobs.findIndex(j=>j.review)
       if(i<0||job.review)this.jobs.push(job)
       else this.jobs.splice(i,0,job)
@@ -261,7 +281,10 @@ export class Processor {
     })
   }
   cancel(id,reason=cancelled()){
-    for(const {run} of this.lanes)if(run?.id===id)this.cancelLive(run)
+    for(const {run} of this.lanes)if(run?.id===id){
+      run.cancelReason=reason
+      this.cancelLive(run)
+    }
     if(this.job?.id===id){
       this.job.cancelled=true
       this.job.reject(reason)
@@ -278,8 +301,9 @@ export class Processor {
     if(this.job||!this.jobs.length)return
     clearTimeout(this.offlineIdle)
     const job=this.job=this.jobs.shift()
-    const {file,opts,initial,deep,mark}=job
+    const {file,opts,initial,deep,mark,deadline}=job
     try{
+      if(performance.now()>=deadline)throw solveTimeout
       if(!job.review&&!job.poseOnly)this.progress(job.id,{label:job.fall?job.fall+'，转录像解算':'准备录像解算'})
       // 只停止等待原片，封装及保存仍独立完成。下一把无需等待这把的录像。
       const blob=await Promise.race([file,new Promise((_,reject)=>{job.abort=()=>reject(cancelled())})])
