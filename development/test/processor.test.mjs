@@ -213,7 +213,11 @@ test('录像推理按实时压力在并行、单线程和暂停之间切换，�
   for(let i=0;i<run.limit;i++)p.feed(run,{},i/29)
   assert.equal(modes.at(-1),'paused')
   await new Promise(resolve=>setImmediate(resolve))
-  p.feed(run,{},1)
+  for(let i=0;i<run.limit;i++){
+    assert.equal(modes.at(-1),'paused')
+    p.feed(run,{},1+i/29)
+    await new Promise(resolve=>setImmediate(resolve))
+  }
   assert.equal(modes.at(-1),shared)
   p.job={review:true}
   p.prioritize()

@@ -147,7 +147,8 @@ export class Processor {
     if(!this.offline.worker)return
     // 空闲时并行，采集期间只用一条离线推理线程。积压时暂停，队列回落即唤醒。
     const active=this.lanes.some(l=>l.run)
-    const priority=!active?'idle':this.live?.pressure||this.job?.review||platform.caps.cores<4?'paused':'shared'
+    const protect=!this.live||this.live.pressure||this.job?.review||platform.caps.cores<4
+    const priority=!active?'idle':protect?'paused':'shared'
     this.offline.worker.postMessage({type:'priority',priority})
   }
   begin(opts,hz){
@@ -165,10 +166,11 @@ export class Processor {
   feed(run,video,stamp){
     if(run!==this.live||run.error)return
     if(run.unread>=(run.starting?platform.inferenceQueue:run.limit)){run.drops++;return}
-    if(run.unread>=run.limit/2&&!run.pressure){
-      run.pressure=true
-      this.prioritize()
-    }else if(run.unread<=1&&run.pressure){
+    // 连续两帧未确认即让出资源。等一小段健康采集后再恢复，避免反复抢占。
+    if(run.unread>=2){
+      run.healthy=0
+      if(!run.pressure){run.pressure=true;this.prioritize()}
+    }else if(run.pressure&&++run.healthy>=run.limit){
       run.pressure=false
       this.prioritize()
     }
@@ -180,7 +182,7 @@ export class Processor {
     }catch(e){run.error=e;run.unread--}
   }
   detach(run){
-    if(this.live===run)this.live=null
+    if(this.live===run){this.live=null;this.prioritize()}
   }
   release(run){
     this.detach(run)
