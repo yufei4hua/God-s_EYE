@@ -183,6 +183,7 @@ export function player(box,side,row,media,warn,segment,resume,relative=null){
       const tr=body.insertRow()
       tr.className='phase-row'
       const b=button(null,'chapter',()=>seek(ch.start))
+      b.dataset.stage=ch.name
       b.append(el('span','chapter-title',ch.name))
       if(ch.slot)b.append(el('span','chapter-slot',ch.slot))
       if(ch.tag||ch.note)b.append(el('small',ch.tag?'tech':'',ch.tag||ch.note))
@@ -316,7 +317,7 @@ export function player(box,side,row,media,warn,segment,resume,relative=null){
     }else startPlayback()
   }
   function onKey(e){
-    if(e.defaultPrevented||box.closest('[inert]')||e.target.closest('[role=separator],#analytics'))return;
+    if(e.defaultPrevented||e.target.closest('.formula-dialog')||box.closest('[inert]')||e.target.closest('[role=separator],#analytics'))return;
     if(document.querySelector('dialog:modal')&&!box.closest('dialog:modal'))return;
     if(e.altKey||e.metaKey||e.ctrlKey||e.target.closest('input,select,textarea'))return;
     if(['ArrowRight','ArrowLeft'].includes(e.code)){

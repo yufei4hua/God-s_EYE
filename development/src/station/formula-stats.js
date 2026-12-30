@@ -94,6 +94,11 @@ export function formulaCache(library,read=recognize){
   const index=new Map(Object.values(library).flat().map(c=>[c.key,c]))
   const cache=new Map(),versions=new WeakMap()
   return {
+    // 仅识别正在复盘的单把。示例可查看局面，但不写入统计缓存。
+    async identify(row){
+      try{return await read(row.demo?{...row,demo:false}:row,index)}
+      catch{return null}
+    },
     prune(rows){
       const ids=new Set(rows.map(r=>r.record_id))
       for(const id of cache.keys())if(!ids.has(id))cache.delete(id)

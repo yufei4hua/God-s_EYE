@@ -9,12 +9,39 @@ const icon=(item,arrows=true)=>formulaIcon(item,item.methods[0]?.alg,arrows)
 const nameOf=item=>item.family==='OLL'&&nickname[item.name]?item.name+' · '+nickname[item.name]:
   item.skip||item.family==='OLL'?item.name:item.name+'-perm'
 
-function inspect(item){
+async function inspect(item,load){
   const dialog=el('dialog','formula-dialog')
   dialog.setAttribute('aria-labelledby','formulaTitle')
   const close=btn('×',()=>dialog.close(),'formula-close')
   close.setAttribute('aria-label','关闭公式详情')
   close.autofocus=true
+  dialog.append(close)
+  dialog.onclose=()=>dialog.remove()
+  dialog.onclick=e=>{
+    if(e.target!==dialog)return
+    const r=dialog.getBoundingClientRect()
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()
+  }
+  document.body.append(dialog)
+  if(!load){
+    fill(dialog,item)
+    dialog.showModal()
+    return
+  }
+  // 先打开弹窗，首次汇总大分组时仍可随时关闭，关闭即停止本次收集。
+  const status=el('h2','',nameOf(item))
+  status.id='formulaTitle'
+  const progress=el('p','formula-foot','正在统计…')
+  dialog.append(status,progress)
+  dialog.showModal()
+  const result=await load(()=>dialog.open,n=>{progress.textContent='核验局面 '+n})
+  if(!dialog.open)return
+  status.remove()
+  progress.remove()
+  fill(dialog,result)
+}
+
+function fill(dialog,item){
   const title=el('h2','',nameOf(item)),head=el('div','formula-lead'),meta=el('div')
   title.id='formulaTitle'
   const text=el('p','',item.n+' 次 · '+pct(item.frequency))
@@ -24,7 +51,7 @@ function inspect(item){
   if(!item.skip)meta.append(el('small','',!item.n?'当前范围内尚未出现':
     (item.steps?'平均 '+fmt(item.steps.mean,1)+' 步':'暂无有效计时')+(item.timed!==item.n?' · '+item.timed+' 次有效计时':'')))
   head.append(icon(item),meta)
-  dialog.append(close,head)
+  dialog.append(head)
   if(item.skip){
     dialog.append(el('p','formula-foot',(item.family==='OLL'?'顶面已定向，跳过 OLL。':'顶层已完成置换，可能仍需 AUF。')+
       '无需执行公式，执行时间为 0.00 s，TPS 不适用。'))
@@ -52,14 +79,6 @@ function inspect(item){
     dialog.append(metrics,sub,methods,el('p','formula-foot','时间为均值 ± 总体标准差。图标对应所示等价手序的起手局面。'+
       (item.family==='PLL'?'蓝箭头表示棱块，红箭头表示角块。':'')))
   }
-  dialog.onclose=()=>dialog.remove()
-  dialog.onclick=e=>{
-    if(e.target!==dialog)return
-    const r=dialog.getBoundingClientRect()
-    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()
-  }
-  document.body.append(dialog)
-  dialog.showModal()
 }
 
 function card(item,arrows){
@@ -88,7 +107,41 @@ export function formulaDashboard(){
   const range=$('formulaRange'),input=$('formulaN'),from=$('formulaFrom'),to=$('formulaTo')
   const search=$('formulaQuery'),order=$('formulaOrder'),arrows=$('formulaArrows')
   const cards=$('formulaCards'),size=$('formulaSize')
-  let rows=[],priorFilter,stats,cache,serial=0
+  const library=globalThis.GE_FORMULAS
+  const cache=formulaCache(library)
+  let rows=[],priorFilter,stats,serial=0
+  function selection(){
+    const count=input.valueAsNumber
+    if(range.value==='n'&&(!Number.isSafeInteger(count)||count<1))return null
+    return selectRange(rows,{range:range.value,count,from:from.value,to:to.value})
+  }
+  function openCase(item){
+    const find=data=>data?.[item.family].cases.find(c=>c.id===item.id)
+    if(stats)return inspect(find(stats))
+    const selected=selection()
+    if(!selected)throw Error('请在公式分析中输入有效的最近把数')
+    cache.prune(rows)
+    return inspect(item,async(current,progress)=>find(await cache.collect(selected,current,progress)))
+  }
+  async function review(row,side,pause){
+    const buttons=side.querySelectorAll('.chapter[data-stage="OLL"],.chapter[data-stage="PLL"]')
+    if(!buttons.length)return
+    const sample=await cache.identify(row)
+    for(const chapter of buttons){
+      const family=chapter.dataset.stage,entry=sample?.[family]
+      if(!entry||!chapter.isConnected)continue
+      const item=library[family].find(c=>c.id===entry.id)
+      const link=btn('',()=>{pause();return openCase(item)},'phase-formula')
+      link.dataset.id=item.id
+      link.title='查看 '+nameOf(item)+' 公式详情'
+      link.setAttribute('aria-label',link.title)
+      link.setAttribute('aria-haspopup','dialog')
+      link.append(formulaIcon(item,entry.method?.alg??item.methods[0]?.alg))
+      const line=el('div','phase-formula-line')
+      chapter.replaceWith(line)
+      line.append(chapter,link)
+    }
+  }
   function section(family){
     const {cases,count}=stats[family],list=orderCases(cases,order.value,search.value)
     const pll=family==='PLL',other=pll?'OLL':'PLL'
@@ -111,12 +164,12 @@ export function formulaDashboard(){
     const token=++serial
     input.hidden=range.value!=='n'
     $('formulaDates').hidden=range.value!=='date'
-    const count=input.valueAsNumber
-    if(!input.hidden&&(!Number.isSafeInteger(count)||count<1)){
+    stats=null
+    const selected=selection()
+    if(!selected){
       size.textContent='请输入大于 0 的整数'
       return
     }
-    const selected=selectRange(rows,{range:range.value,count,from:from.value,to:to.value})
     const current=()=>serial===token
     const result=await cache.collect(selected,current,n=>{size.textContent='核验局面 '+n+' / '+selected.length})
     if(!result)return
@@ -127,13 +180,15 @@ export function formulaDashboard(){
   input.oninput=range.onchange=from.onchange=to.onchange=update
   search.oninput=order.onchange=arrows.onchange=render
   return {
-    show(group,filter){
+    review,
+    setGroup(group,filter){
       rows=group
-      cache??=formulaCache(globalThis.GE_FORMULAS)
-      cache.prune(group)
       if(filter!==priorFilter)range.value=priorFilter=filter
+    },
+    show(){
+      cache.prune(rows)
       update()
     },
-    stop(){serial++;rows=[]}
+    stop(){serial++;stats=null}
   }
 }

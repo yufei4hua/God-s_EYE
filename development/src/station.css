@@ -170,6 +170,16 @@ body:not([data-puzzle="333"]) :is(.stage-analysis,.analysis-help p:nth-last-chil
 }
 .phase-panel .chapter.current{color:#245ac4}
 .phase-panel .phase-table .chapter-title{font-weight:650;white-space:nowrap}
+.phase-formula-line{display:flex;align-items:center;gap:clamp(2px,1cqw,8px)}
+.phase-table .phase-formula-line .chapter{width:auto;min-width:min-content}
+.phase-formula{flex:none;display:grid;place-items:center;border-radius:5px;padding:2px;outline-offset:1px}
+.phase-formula svg{display:block;width:clamp(18px,4.6cqw,26px);height:auto}
+.phase-formula:is(:hover,:focus-visible){background:#e5efff;box-shadow:0 0 0 1px #b3cdf9}
+@container phases (max-width:375px){
+  .phase-formula-line{gap:3px}
+  .phase-formula{padding:5px 0}
+  .phase-formula svg{width:clamp(15px,5.3cqw,19px)}
+}
 .phase-table .chapter-slot{display:inline-block;margin-left:.5em;color:#6b7c95;font-weight:450;font-size:.88em}
 @container phases (max-width:520px){
   .phase-panel .chapter-slot{display:block;margin-left:0}

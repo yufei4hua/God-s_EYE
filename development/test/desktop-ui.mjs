@@ -144,7 +144,9 @@ await run('GodsEye-Wired-Blind.html',async page=>{
   await open()
   await waitTitle(1)
   await remove()
-  await page.waitForSelector('#reviewContent .note')
+  // 删除前的「本把没有录像」也是 .note，等列表和复盘都切换到空组。
+  await page.waitForSelector('#rows:empty')
+  await page.waitForSelector('#reviewContent > .note:only-child')
   assert.match(await page.$eval('#reviewContent',e=>e.textContent),/本组暂无成绩/)
   await open()
   await page.click('#reviewDismiss')

@@ -16,6 +16,7 @@ import {finish,analyze,solved} from '../adapters/puzzles/333/review/phases.js'
 import {practiceModes,groupKey,editGroups} from '../storage/practice-groups.js'
 import {editScramble,importPanel,settingsPanel,storagePanel,groupPanel,deleteGroupPanel} from './panels.js'
 import {phaseHistory} from '../station/phase-stats.js'
+import {formulaDashboard} from '../station/formula-dashboard.js'
 import {analysisPage} from '../station/analytics.js'
 import {filtered,eligible} from '../station/trends.js'
 import {Inspection,ScrambleProgress} from '../adapters/puzzles/333/vision/inspect.js'
@@ -384,7 +385,8 @@ async function station(){
       if(saved&&!/^录像不完整/.test(e.message))toast(e.message)
     }
   }
-  detail=new Details({store,refresh,progress,processor,getHistory,retry:(r,blob,o)=>run(r,blob,false,o,true),
+  const formulas=formulaDashboard()
+  detail=new Details({store,refresh,formulas,progress,processor,getHistory,retry:(r,blob,o)=>run(r,blob,false,o,true),
     cancel:id=>processor.cancel(id),skip,inFlight,canOpen:()=>timer.phase==='idle'&&!timer.armed})
   async function importMovie({file,target,estimated,start,duration,options,groupId}){
     if(groupId!==currentGroup.id||puzzleId(target)!==puzzleId(currentGroup))
@@ -656,7 +658,7 @@ async function station(){
       }
       return
     }
-    if(!keyboard(e)||exporting.active||e.target.matches('.skip-solve:focus-visible'))return
+    if(!keyboard(e)||exporting.active||e.target.matches('.skip-solve:focus-visible,.phase-formula:focus-visible'))return
     if(e.target.closest('button')&&e.target.matches(':focus-visible')&&timer.phase==='idle'&&
       !e.target.closest('.review-open #reviewDialog,.review-open .score'))return
     e.preventDefault()
@@ -679,7 +681,7 @@ async function station(){
     $('history').scrollTop=0
     paint()
   }
-  const analysis=analysisPage({getHistory,
+  const analysis=analysisPage({getHistory,formulas,
     filter:applyFilter,back:()=>analysis.show(false),
     openReview:id=>detail.show(id).catch(e=>toast(e.message))
   })

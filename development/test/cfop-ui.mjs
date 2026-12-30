@@ -7,6 +7,14 @@ await run('GodsEye-Wired-Blind.html',async page=>{
   await page.waitForSelector('#demo:enabled')
   await page.click('#demo')
   await page.waitForSelector('.phase-table')
+  await page.waitForSelector('.phase-formula[data-id="PLL-T"]')
+  assert.equal(await page.$$eval('.phase-formula svg',a=>a.length),2)
+  await page.click('.phase-formula[data-id="PLL-T"]')
+  await page.waitForSelector('.formula-dialog .formula-lead')
+  assert.match(await page.$eval('.formula-lead',e=>e.innerText),/T-perm[\s\S]*0 次/)
+  await page.keyboard.press('Escape')
+  await page.waitForSelector('.formula-dialog',{hidden:true})
+  assert(await page.$eval('#reviewDialog',e=>e.open))
   const rows=await page.$$eval('.phase-row',list=>list.map(tr=>[...tr.cells].map(td=>td.innerText)))
   console.log(rows)
   assert.deepEqual(await page.$$eval('[data-group].phase-subtotal',cells=>cells.map(c=>[c.dataset.group,c.rowSpan])),[['CF',5],['OP',2]])
@@ -53,6 +61,12 @@ await run('GodsEye-Wired-Blind.html',async page=>{
     await page.setViewport({width,height:930})
     const box=await page.$('.split')
     await box.scrollIntoView()
+    assert(await box.evaluate(e=>[...e.querySelectorAll('.phase-formula')].every(b=>{
+      const label=b.previousElementSibling.querySelector('.chapter-title').getBoundingClientRect()
+      const svg=b.querySelector('svg').getBoundingClientRect()
+      const exec=b.closest('tr').cells[2].querySelector('.phase-value').getBoundingClientRect()
+      return label.right<svg.left&&svg.right<exec.left
+    })),'formula layout '+width)
     await box.screenshot({path:'assets/cfop-'+width+'.png'})
     assert(await box.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'width '+width)
   }
