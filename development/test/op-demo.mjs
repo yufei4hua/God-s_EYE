@@ -1,5 +1,5 @@
 // npm run build:op && node test/op-demo.mjs
-// OP 专用版验收：自动打开、退出重入、两个角度停稳扫描、判错判对、换模式、断线恢复。
+// OP 专用版验收：自动打开、退出重入、单视角连续解算、判错判对、换模式、断线恢复。
 // 画面由合成魔方经虚拟摄像头送入，识别结果只来自页面自身，不注入 grid。
 // 参数依次为题目种子、每模式轮数、取景方式，例如 node test/op-demo.mjs 11 5 auto。
 // 默认用页面的居中取景，auto 会取消勾选，改用自动追踪。
@@ -11,10 +11,9 @@ import {createCube} from '../src/core/cube.js'
 import {fixedMoves} from '../src/adapters/puzzles/333/review/formula-math.js'
 
 const cube=createCube({order:3,length:20}),fixture=await bundle('test/op-camera-fixture.js')
-const seed=Number(process.argv[2]||7),rounds=Number(process.argv[3]||3),limitSec=12
+const seed=Number(process.argv[2]||7),rounds=Number(process.argv[3]||3),limitSec=3
 // 参考手法为黄顶绿前，实体状态按白顶绿前记录，两者相差 z2。
 const z2={U:'D',D:'U',R:'L',L:'R',F:'F',B:'B'}
-const perform=(state,alg)=>fixedMoves(alg).reduce((s,m)=>cube.apply(s,z2[m[0]]+m.slice(1)),state)
 
 await run('dist/GodsEYE-OP.html',async page=>{
   let physical=cube.home
@@ -22,7 +21,7 @@ await run('dist/GodsEYE-OP.html',async page=>{
   const op=key=>page.$eval('#opPage',(e,k)=>e.dataset[k]||'',key)
   const text=sel=>page.$eval(sel,e=>e.textContent.trim())
   const phase=(name,timeout=8000)=>page.waitForSelector('#opPage[data-phase='+name+']',{timeout})
-  const shot=name=>page.screenshot({path:'assets/demo-'+name+'.png'})
+  const shot=async name=>process.env.OP_SHOTS&&page.screenshot({path:'assets/demo-'+name+'.png'})
   const show=state=>page.evaluate(s=>{opFixture.view.state=s},physical=state)
   const group=()=>page.$eval('#practiceGroup',e=>e.value+' '+e.selectedOptions[0].textContent)
   const opened=()=>page.waitForSelector('#opPage:not([hidden])',{timeout:5000})
@@ -34,30 +33,15 @@ await run('dist/GodsEYE-OP.html',async page=>{
     await page.keyboard.press('Escape')
     await page.waitForSelector('#dialog:not([open])')
   }
-  // 两个角度各停 0.85 秒，用 0.35 秒转过去。5 秒仍未完成时再加两个角度。
+  // 不转动整个魔方，也不补看背面。始终保持一个固定的俯视角。
   async function scan(from,to,label){
-    const result=await page.evaluate(async(from,limit)=>{
-      const root=document.querySelector('#opPage'),view=opFixture.view,begin=performance.now(),trace=[]
-      let yaw=view.yaw,next=yaw,at=begin
-      while(root.dataset.phase===from&&performance.now()-begin<limit){
-        const t=performance.now(),hint=document.querySelector('#opHint').textContent,seen=document.querySelector('#opProgress').value
-        if(trace.at(-1)?.hint!==hint||trace.at(-1).seen!==seen)trace.push({t:Math.round(t-begin),yaw:Math.round(view.yaw),seen,hint})
-        if(next===yaw&&t-at>=850){next=yaw+(t-begin>5000?90:180);at=t}
-        if(next!==yaw){
-          const k=Math.min(1,(t-at)/350)
-          view.yaw=yaw+(next-yaw)*k*k*(3-2*k)
-          if(k===1){yaw=next=view.yaw=next%360;at=t}
-        }
-        await new Promise(ok=>setTimeout(ok,25))
-      }
-      const ms=performance.now()-begin
-      view.yaw=next%360
-      return {ms:Math.round(ms),phase:root.dataset.phase,trace}
-    },from,45000)
-    scans.push({label,...result})
-    console.log('扫描',label,(result.ms/1000).toFixed(2)+'s','→',result.phase)
-    assert.equal(result.phase,to,label+' '+JSON.stringify(result.trace.slice(-6))+' '+await text('#opHint'))
-    return result.ms
+    const t=Date.now()
+    await page.waitForFunction(()=>!['before','after','solving'].includes(document.querySelector('#opPage').dataset.phase),{timeout:8000})
+    const ms=Date.now()-t
+    scans.push({label,ms,from,phase:await op('phase')})
+    console.log(label,ms,await op('phase'),await text('#opTiming'))
+    assert.equal(await op('phase'),to,label+' '+await text('#opHint'))
+    return ms
   }
   async function attempt(mode,alg,{unplug}={}){
     await phase('ready')
@@ -67,18 +51,25 @@ await run('dist/GodsEYE-OP.html',async page=>{
     await page.keyboard.up('Space')
     await phase('running')
     await page.waitForSelector('#opQuestion svg')
-    if(alg)await show(perform(physical,alg))
+    await new Promise(ok=>setTimeout(ok,410))
+    if(alg){
+      for(const m of fixedMoves(alg)){
+        await show(cube.apply(physical,z2[m[0]]+m.slice(1)))
+        await new Promise(ok=>setTimeout(ok,Number(process.env.OP_HOLD||145)))
+      }
+    }
     if(unplug){await drop();assert.equal(await op('phase'),'running','断线不应中断计时')}
     await new Promise(ok=>setTimeout(ok,500))
     await page.keyboard.press('Space',{delay:50})
     if(unplug){await phase('offline');await connect()}
-    await phase('after')
+
     const expected=alg?'correct':'wrong',label=[mode,alg?'正确公式':'未转动',unplug?'断线重连':''].join(' ').trim()
     const ms=await scan('after','ready',label)
     const row={mode,label,name:await text('#opName'),alg:alg||'',ms,verdict:await op('verdict')}
     log.push(row)
     await shot(mode+'-'+expected)
     assert.equal(row.verdict,expected,JSON.stringify(row))
+    if(alg)assert.match(await text('#opTiming'),/观察 .*执行 .*执行 TPS [0-9]/)
     return row
   }
   // 设备拔出时浏览器会结束视频轨并触发 ended，脚本 stop() 不触发，故补发事件。

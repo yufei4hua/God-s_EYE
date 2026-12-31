@@ -38,7 +38,7 @@ await run('GodsEye-Wired-Blind.html',async page=>{
       })
       return [...wide,...outside].map(e=>[e.tagName,e.id||e.getAttribute('class'),e.scrollWidth,e.clientWidth])
     })
-    if(shot)await page.screenshot({path:'assets/op-'+name+'.png'})
+    if(shot&&process.env.OP_SHOTS)await page.screenshot({path:'assets/op-'+name+'.png'})
     assert.deepEqual(bad,[],name+' 横向溢出')
   }
   async function open(){

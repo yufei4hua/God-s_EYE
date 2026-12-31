@@ -20,10 +20,11 @@ const markup=`
   <section class="op-stage" aria-label="练习区">
     <div id="opPad" role="button" aria-label="按下后松开起表，再次按下停表">
       <div class="op-state"><strong id="opStatus" role="status"></strong><p id="opHint"></p>
-        <progress id="opProgress" max="48" value="0" aria-label="已看清的色块"></progress></div>
+        <progress id="opProgress" max="14" value="0" aria-label="已看清的末层色块"></progress></div>
       <div id="opQuestion"></div>
       <div id="opTime" role="timer"></div>
       <div class="op-result"><span id="opLast"></span><b id="opVerdict" role="status"></b><span id="opName"></span></div>
+      <div id="opTiming" class="note"></div>
     </div>
     <div class="op-actions">
       <button type="button" id="opConnect" class="primary"><i data-icon="cam"></i>连接相机</button>
@@ -39,7 +40,7 @@ const markup=`
     </div>
     <ol id="opGuide" aria-label="操作说明">
       <li data-step="prepare"><b>准备</b><span id="opNeed"></span></li>
-      <li data-step="scan"><b>扫描</b><span>斜对镜头，同时露出顶面和两个侧面，再把整个魔方转半圈展示背面。不要拧层。</span></li>
+      <li data-step="scan"><b>取景</b><span>露出黄面和两个相邻侧面的顶排。做公式时保持入镜，拍表后停稳即可。</span></li>
       <li data-step="solve"><b>执行</b><span>黄顶绿前拿好，题图下方为前面。扫描完成到起表前，也不要拧层。</span></li>
     </ol>
     <form id="opEntry">
@@ -72,9 +73,11 @@ const markup=`
 </div>`
 
 const titles={offline:'请连接相机',before:'扫描魔方当前状态',confirm:'准备魔方',ready:'准备就绪',running:'计时中',
-  after:'已停表，扫描后判定',input:'已停表，输入手序后判定',blocked:'需要重新同步'}
+  after:'已停表，保持魔方入镜',solving:'正在双向解算',input:'已停表，输入手序后判定',blocked:'需要重新同步'}
+const timing=t=>Number.isFinite(t?.executionTps)?'观察 '+clock(t.observationMs,2)+' s · 执行 '+clock(t.executionMs,2)+' s · 执行 TPS '+t.executionTps.toFixed(2):''
+const verdict=r=>r.uncertain?'未确认':r.correct?'正确':'错误'
 
-export function mountOp({camera,canOpen,onActive,connect,visionAvailable}){
+export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailable}){
   const history=new OpHistory({getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)})
   const page=el('div')
   page.id='opPage';page.hidden=true;page.tabIndex=-1
@@ -87,6 +90,7 @@ export function mountOp({camera,canOpen,onActive,connect,visionAvailable}){
   let active=false,frame,ticker,rows=[],lastRow=null,warned=false,held=false
   let shownQuestion,shownRows,shownPhase
   const session=new OpSession({makeQuestion,allowed,judge,play,Scanner:OpScanner,
+    solve:clip=>processor.solveOp(clip),
     connected:()=>!!visionAvailable&&!!camera.connected,changed:()=>{if(active)render()},finished:save})
   const saved=history.get('settings')||{}
   if(saved.mode==='PLL')session.mode='PLL'
@@ -106,9 +110,13 @@ export function mountOp({camera,canOpen,onActive,connect,visionAvailable}){
     warned=true
     toast('浏览器未能保存 OP 数据，刷新或关闭窗口后会丢失。')
   }
-  function save({question,ms,correct}){
+  function save({question,ms,correct,trace,uncertain}){
     lastRow={id:crypto.randomUUID(),at:Date.now(),caseId:question.id,name:question.name,state:question.state,
-      ms,correct,strict:strict(),source:session.source}
+      ms,correct,uncertain,strict:strict(),source:session.source}
+    if(trace){
+      const {observationMs,executionMs,steps,executionTps}=trace
+      lastRow.timing={observationMs,executionMs,steps,executionTps}
+    }
     stored(history.add(session.mode,lastRow))
     rows=history.read(session.mode)
   }
@@ -135,7 +143,7 @@ export function mountOp({camera,canOpen,onActive,connect,visionAvailable}){
   function paintQuestion(){
     const {phase,attempt,last}=session
     const source=attempt||last,question=source?.question
-    const end=last&&!last.correct?last.virtualEnd:null
+    const end=last&&!last.correct&&!last.uncertain?last.virtualEnd:null
     const key=question?[question.state,end,question.mode].join('/'):'cover/'+session.mode
     if(key===shownQuestion)return
     shownQuestion=key
@@ -168,7 +176,8 @@ export function mountOp({camera,canOpen,onActive,connect,visionAvailable}){
     $('opHistory').replaceChildren(...rows.slice(0,40).map(r=>{
       const item=el('li',r.correct?'':'wrong')
       if(/^[URFDLB]{54}$/.test(r.state))item.append(picture(r.state))
-      item.append(el('span','',r.name),el('b','',clock(r.ms,2)),el('small','',r.correct?'正确':'错误'))
+      item.append(el('span','',r.name),el('b','',clock(r.ms,2)),el('small','',verdict(r)))
+      if(r.timing)item.append(el('div','note',timing(r.timing)))
       return item
     }))
     $('opEmpty').hidden=rows.length>0
@@ -184,14 +193,16 @@ export function mountOp({camera,canOpen,onActive,connect,visionAvailable}){
     const {phase,attempt,last,mode,source}=session
     const running=phase==='running',manual=source==='manual'
     page.dataset.phase=phase;page.dataset.mode=mode;page.dataset.source=source
-    page.dataset.verdict=last?(last.correct?'correct':'wrong'):''
+    camera.opFast=!manual&&['before','running','after'].includes(phase)
+    camera.opTracking=!manual&&(running||phase==='after')
+    page.dataset.verdict=last?(last.uncertain?'uncertain':last.correct?'correct':'wrong'):''
     page.dataset.armed=String(session.armed!=null)
     for(const b of page.querySelectorAll('[data-op-mode]')){
-      b.setAttribute('aria-pressed',String(b.dataset.opMode===mode));b.disabled=running
+      b.setAttribute('aria-pressed',String(b.dataset.opMode===mode));b.disabled=running||phase==='solving'
     }
     for(const b of page.querySelectorAll('[data-op-source]')){
       b.setAttribute('aria-pressed',String(b.dataset.opSource===source))
-      b.disabled=running||b.dataset.opSource==='camera'&&!visionAvailable
+      b.disabled=running||phase==='solving'||b.dataset.opSource==='camera'&&!visionAvailable
       if(!visionAvailable&&b.dataset.opSource==='camera')b.title='当前版本缺少三阶识别内核'
     }
     $('opStatus').textContent=phase!=='ready'?titles[phase]:session.armed!=null?'松开起表':last?'下一题已就绪':titles.ready
@@ -199,7 +210,9 @@ export function mountOp({camera,canOpen,onActive,connect,visionAvailable}){
     if($('opHint').textContent!==text)$('opHint').textContent=text
     paintQuestion();paintTime();paintHistory()
     $('opLast').textContent=!last?'':lastRow?'上一题':'上一题 · 已剔除'
-    $('opVerdict').textContent=last?(last.correct?'正确':'错误'):''
+    $('opVerdict').textContent=last?verdict(last):''
+    $('opTiming').textContent=last?.uncertain?'未能还原手序，可能有误，未计入正确率。':timing(last?.trace)
+    $('opTiming').hidden=!$('opTiming').textContent
     $('opName').textContent=last?.question.name||''
     $('opProgress').hidden=phase!=='before'&&phase!=='after'
     $('opProgress').value=session.seen

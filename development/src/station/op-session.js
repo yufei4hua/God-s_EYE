@@ -1,6 +1,6 @@
 // OP 练习的状态机。不接触 DOM，题库、判定和扫描由调用方传入。
 // offline 等相机，before 扫描初态，confirm 手输模式确认前置条件，ready 可起表，
-// running 计时，after 扫描末态，input 手输手序，blocked 等用户重新同步。
+// running 计时，after 读末态，solving 双向解算，input 手输手序，blocked 等用户重新同步。
 export const solvedState=[...'URFDLB'].map(f=>f.repeat(9)).join('')
 // 相机送帧有延迟，拍表瞬间仍可能收到停表前的画面。
 const freshSec=.15
@@ -10,8 +10,8 @@ const quietSec=4
 const bounceMs=100
 
 export class OpSession {
-  constructor({makeQuestion,allowed,judge,play,Scanner,connected,now=()=>performance.now()/1000,changed=()=>{},finished=()=>{}}){
-    Object.assign(this,{makeQuestion,allowed,judge,play,Scanner,connected,now,changed,finished})
+  constructor({makeQuestion,allowed,judge,play,Scanner,solve,connected,now=()=>performance.now()/1000,changed=()=>{},finished=()=>{}}){
+    Object.assign(this,{makeQuestion,allowed,judge,play,Scanner,solve,connected,now,changed,finished})
     this.mode='OLL';this.source='camera'
     this.randomAngle=true;this.strictAUF=false
     this.clear()
@@ -42,7 +42,7 @@ export class OpSession {
     else this.enter('offline',notice)
   }
   scan(phase,notice='',from=this.now()+freshSec){
-    this.scanner=new this.Scanner(this.mode)
+    this.scanner=new this.Scanner(this.mode,{assumeF2L:true})
     this.from=from
     this.resetScan(from)
     this.enter(phase,notice)
@@ -81,7 +81,7 @@ export class OpSession {
     return true
   }
   setMode(mode){
-    if(this.phase==='running')return false
+    if(this.phase==='running'||this.phase==='solving')return false
     if(mode===this.mode)return true
     const state=this.phase==='ready'?this.before:null
     this.mode=mode;this.last=null
@@ -92,7 +92,7 @@ export class OpSession {
     return true
   }
   setSource(source){
-    if(this.phase==='running')return false
+    if(this.phase==='running'||this.phase==='solving')return false
     if(source===this.source)return true
     const state=source==='manual'&&this.phase==='ready'?this.before:null
     this.source=source
@@ -116,7 +116,7 @@ export class OpSession {
   up(input,t){
     if(this.armed!==input)return
     // 换阶段时会清除 armed，扫描期间按住的键不会在就绪后误起表。
-    this.attempt={question:this.next,before:this.before,start:t}
+    this.attempt={question:this.next,before:this.before,start:t,rows:[],times:[]}
     this.next=this.last=null
     this.enter('running')
   }
@@ -144,7 +144,19 @@ export class OpSession {
     return true
   }
 
-  points({grid,stamp}){
+  points({grid,stamp,row}){
+    const a=this.attempt
+    // 仅本题留格心和拟合数据。逐次降采样，限制长时间观察时的内存占用。
+    if(row&&a&&(this.phase==='running'||this.phase==='after')){
+      const ms=stamp*1000-a.start
+      if(ms>=0&&ms>(a.times.at(-1)??-1)&&ms<=(a.ms??Infinity)+200){
+        if(a.times.length===720){
+          a.times=a.times.filter((_,i)=>!(i%2))
+          a.rows=a.rows.filter((_,i)=>!(i%2))
+        }
+        a.times.push(ms);a.rows.push(row)
+      }
+    }
     if(!this.scanner||!(stamp>=this.from))return
     this.frames++;this.frameAt=stamp;this.quiet=false
     let report
@@ -154,12 +166,37 @@ export class OpSession {
     // 旧证据会过期，只有看清的色块数创新高才算进展。
     if(this.seen>this.peak){this.peak=this.seen;this.progressAt=stamp}
     this.hint=report.hint||''
-    if(report.status==='pending')return this.changed()
+    if(report.status==='pending'){
+      this.tryPartial(stamp)
+      return this.changed()
+    }
     if(this.phase==='before'){
       if(report.status==='ready'&&this.allowed(report.state,this.mode))this.ready(report.state)
       else this.enter('blocked',report.status==='invalid'&&this.hint||this.requirement)
-    }else if(report.status==='ready')this.settle(report.state)
+    }else if(report.status==='ready'&&this.solve)this.trace(report.state)
+    else if(report.status==='ready')this.settle(report.state)
     else this.record({correct:false,canContinue:false,virtualEnd:null},null,this.hint)
+  }
+  tryPartial(stamp){
+    if(this.phase!=='after'||!this.solve||this.attempt.probed||stamp-this.from<.25)return
+    this.attempt.probed=true
+    this.trace(null)
+  }
+  async trace(after){
+    const attempt=this.attempt
+    const scanner=this.scanner
+    if(after)this.enter('solving')
+    const {rows,times,before,ms:duration}=attempt
+    let trace=null
+    try{trace=await this.solve({rows,times,before,after,mode:this.mode,duration})}
+    catch{/* 画面不足或内核失败时也保留实测总时间和末态。 */}
+    if(this.attempt!==attempt)return
+    if(!after){
+      if(this.phase!=='after'||this.scanner!==scanner||!trace?.end||
+        !this.allowed(trace.end,this.mode)||!scanner.compatible(trace.end))return
+      after=trace.end
+    }else if(this.phase!=='solving')return
+    this.settle(after,trace)
   }
   get requirement(){
     return this.mode==='PLL'?'PLL 需要前两层完整且顶面全黄，请先处理好再扫描。':'OLL 需要前两层完整，请先处理好再扫描。'
@@ -167,6 +204,9 @@ export class OpSession {
   tick(t=this.now()){
     if(this.phase==='offline'&&this.source==='camera'&&this.connected())return this.cameraChanged()
     if(!this.scanner)return
+    this.tryPartial(t)
+    if(this.solve&&this.phase==='after'&&t-this.from>3)
+      return this.enter('blocked','手序未能确认，可能有误。请保持末态，露出顶面和两个侧面后重新识别，或放弃本题。')
     if(t-this.progressAt>stallSec)return this.enter('blocked',this.stallNotice)
     const quiet=t-this.frameAt>quietSec
     if(quiet!==this.quiet){this.quiet=quiet;this.changed()}
@@ -187,7 +227,7 @@ export class OpSession {
       return
     }
     // 计时中断线不影响成绩，拍表后再引导重连。
-    if(this.phase==='running'||this.phase==='offline')return
+    if(this.phase==='running'||this.phase==='offline'||this.phase==='solving')return
     this.before=this.next=null
     this.enter('offline','相机已断开。')
   }
@@ -197,18 +237,20 @@ export class OpSession {
     if(!alg.trim())throw Error('请输入刚才执行的手序')
     this.settle(this.play(this.attempt.before,alg))
   }
-  settle(after){
+  settle(after,trace){
     let result
     try{result=this.judge(this.attempt.question,this.attempt.before,after,{strictAUF:this.strictAUF})}
     catch(e){return this.enter('blocked','判定失败 · '+e.message)}
-    this.record(result,after)
+    // 端点已能证伪错误公式。没有追踪到路径时，不把端点相符冒充解算成功。
+    this.record({...result,trace,uncertain:trace===null&&result.correct},after)
   }
-  record({correct,canContinue,virtualEnd},after,reason=''){
+  record({correct,canContinue,virtualEnd,trace,uncertain=false},after,reason=''){
     const {question,ms}=this.attempt
-    this.last={question,ms,correct,virtualEnd}
+    this.last={question,ms,correct:correct&&!uncertain,virtualEnd,trace,uncertain}
     this.attempt=null
     this.finished(this.last)
-    if(canContinue)this.ready(after)
+    if(canContinue&&this.source==='camera'&&!this.connected())this.enter('offline')
+    else if(canContinue)this.ready(after)
     else{
       this.before=this.next=null
       const notice=(reason||(this.mode==='PLL'?'前两层或黄色顶面已被破坏':'前两层已被破坏'))+'。本题记为错误'
@@ -249,8 +291,9 @@ export class OpHistory {
 }
 // 平均只计正确的题，错误单独体现在正确率中。
 export function opStats(rows){
-  const good=rows.filter(r=>r.correct).map(r=>r.ms)
+  const rated=rows.filter(r=>!r.uncertain)
+  const good=rated.filter(r=>r.correct).map(r=>r.ms)
   const mean=list=>list.length?list.reduce((s,v)=>s+v,0)/list.length:null
-  return {count:rows.length,rate:rows.length?good.length/rows.length:null,
+  return {count:rows.length,rate:rated.length?good.length/rated.length:null,
     mean:mean(good),recent:mean(good.slice(0,12)),best:good.length?Math.min(...good):null}
 }

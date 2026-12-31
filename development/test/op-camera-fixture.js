@@ -31,6 +31,7 @@ let tick=0
 export function draw({state,yaw,pitch,scale,jitter}=view){
   tick++
   ctx.fillStyle='#534e49';ctx.fillRect(0,0,1280,720)
+  if(view.cover)return
   drawCube(ctx,1280,720,cfg,{yaw:yaw+jitter*Math.sin(tick*.21),pitch:pitch+jitter*Math.sin(tick*.13),
     showShadow:false,modelScale:scale,state:ids(state),guide:false,letters:false})
 }

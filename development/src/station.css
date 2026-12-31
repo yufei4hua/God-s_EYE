@@ -493,6 +493,9 @@ body:has(#analytics:not([hidden]) #phaseStats:not([hidden])) .phase-panel :is(g[
 #opHistory svg{width:34px;height:34px}
 #opHistory span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;grid-column:2}
 #opHistory small{color:var(--mint);text-align:right}
+#opHistory li:has(.note){row-gap:2px;padding:5px 0}
+#opHistory li .note{grid-column:1/-1;font-size:12px}
+[data-verdict=uncertain] #opVerdict:not(:empty){background:#fff4d8;color:#825300}
 #opHistory .wrong :is(b,small){color:#ab3908}
 #opPage[data-phase=running] :is(.op-side,.op-bar .mode){opacity:.28}
 @media(max-width:800px){

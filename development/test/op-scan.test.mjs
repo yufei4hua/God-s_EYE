@@ -228,3 +228,22 @@ test('连续扫描保持实时',()=>{
   assert.equal(r.state,state)
   assert(ms<12,'平均 '+ms+' 毫秒')
 })
+
+test('练习模式用单个视角识别末层，不要求露出背面或白底',()=>{
+  const rand=rng(141)
+  for(const mode of ['OLL','PLL'])for(const view of ['DFR','DRB','DBL','DLF']){
+    for(let i=0;i<60;i++){
+      const state=lastLayer(rand,mode),scanner=new OpScanner(mode,{assumeF2L:true})
+      const r=run(scanner,times(5,()=>shot(state,view,{rand,noise:.15})),0,.033)
+      assert.equal(r.state,state,mode+' '+view+' '+r.hint)
+    }
+  }
+})
+test('高帧率下两个侧面中心被手指挡住，前两层可以辅助定位',()=>{
+  const rand=rng(5)
+  for(const mode of ['OLL','PLL']){
+    const s=new OpScanner(mode,{assumeF2L:true}),state=lastLayer(rand,mode)
+    const r=run(s,times(18,()=>shot(state,'DFR',{hide:[13,22],noise:.2,rand})),0,1/120)
+    assert.equal(r.state,state)
+  }
+})

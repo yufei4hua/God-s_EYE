@@ -236,3 +236,47 @@ test('记录按模式独立保存，无法存储时仅留在内存',()=>{
     {count:3,rate:2/3,mean:1500,recent:1500,best:1000})
   assert.equal(opStats([]).rate,null)
 })
+
+test('执行段只留本题有效帧，解算期间不能重复起表，取消后晚到的结果不会入库',async()=>{
+  let finish,clip
+  const {s,frame,env}=setup({solve:data=>new Promise(resolve=>{finish=resolve;clip=data})})
+  frame('ready','start',11)
+  s.down('Space',12000);s.up('Space',12100)
+  for(const stamp of [12,12.2,12.2,12.4])s.points({stamp,row:{}})
+  s.down('Space',13000);frame('ready','good',13.2)
+  assert.deepEqual(clip.times,[100,300])
+  assert.equal(clip.before,'start')
+  assert.equal(clip.after,'good')
+  assert.equal(s.phase,'solving')
+  assert.equal(s.down('Space',13500),false)
+  s.escape()
+  finish({end:'good'})
+  await Promise.resolve()
+  assert.equal(env.finished.length,0)
+  assert.equal(s.phase,'before')
+})
+
+test('端点吻合但手序解算失败，未确认的成绩不参与正确率或平均',async()=>{
+  const {s,frame,env}=setup({solve:async()=>null})
+  frame('ready','start',11);run(s);frame('ready','good',22)
+  await Promise.resolve()
+  assert.equal(s.phase,'ready')
+  assert.equal(s.before,'good')
+  assert.equal(env.finished[0].uncertain,true)
+  const stats=opStats(env.finished)
+  assert.equal(stats.rate,null)
+  assert.equal(stats.mean,null)
+})
+
+test('拍表时遮挡，双向推断的末态还需满足实测色块和模式约束',async()=>{
+  for(const [end,compatible,ok] of [['good',true,true],['good',false,false],['bad',true,false]]){
+    const {s,frame,env}=setup({solve:async()=>({end})})
+    frame('ready','start',11);run(s)
+    s.scanner.compatible=()=>compatible
+    frame('pending',null,22)
+    await Promise.resolve()
+    assert.equal(s.phase,ok?'ready':'after')
+    assert.equal(env.finished.length,ok?1:0)
+    if(!ok){s.tick(25);assert.equal(s.phase,'blocked');assert.equal(s.attempt.ms,1500)}
+  }
+})

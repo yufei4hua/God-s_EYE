@@ -96,10 +96,10 @@ export class Camera {
         if(rec?.live&&!rec.live.error){
           this.vision.feed(rec.live,video,stamp)
         }else if(this.visual&&(this.test?.measuring||
-          (!this.test?.calibrating&&(this.checking||(!this.recording&&this.full&&this.config().showPoints))&&time-this.lastPreview>platform.previewMs))){
+          (!this.test?.calibrating&&(this.checking||(!this.recording&&this.full&&this.config().showPoints))&&time-this.lastPreview>(this.inOp&&this.opFast?0:platform.previewMs)))){
           this.lastPreview=time
           this.vision.preview(video,{...this.options,...(this.centered?{roi:this.opRoi}:{}),session:this.serial,previewHz:this.test?.measuring?Math.round(this.hz):0},
-            now()/1000).catch(err=>{this.feedback('识别预览 · '+err.message)})
+            (this.inOp?t:now())/1000,this.inOp&&this.opTracking).catch(err=>{this.feedback('识别预览 · '+err.message)})
         }
       }
       schedule()

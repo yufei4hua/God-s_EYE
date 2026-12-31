@@ -1,6 +1,6 @@
 // OP 练习的静态扫描。黄色末层在物理 D 层。每个局面从头累积证据，不接收也不猜测目标局面。
 // 候选是「前两层完成」的全部合法末层，共 62208 种，按角块、棱块和奇偶分解计算，无需逐个展开。
-// 不符合候选的稳定读色用来证明前置条件被破坏，绝不会被合法性静默改写成正确。
+// 练习默认假设 F2L 完好，严格模式额外验证所有可能的前两层。
 import {orient} from '../vision/inspect.js'
 import {FACELETS,pieces,cellPiece,identity,turn,names,faces} from '../blind/bld-cube.js'
 
@@ -41,6 +41,8 @@ function clockwise(ids){
 }
 const last=pieces.filter(p=>p.some(i=>color(i)===D)).map(clockwise)
 const lastCells=new Set(last.flat())
+// 仅露一个中心时，使用已复原的下两排辅助定位。不在末层预填题目颜色。
+const basePrior=Array.from(identity,i=>({best:color(i),max:lastCells.has(i)?0:2,total:2}))
 function permutations(list){
   return list.length?list.flatMap((x,i)=>permutations(list.filter((_,j)=>i!==j)).map(p=>[x,...p])):[[]]
 }
@@ -59,7 +61,7 @@ function combinations(size){
 const corners=combinations(3),edges=combinations(2)
 const colorAt=(set,piece,twist,k)=>color(set.slots[piece][(k-twist+set.size)%set.size])
 
-function rank(set,score){
+function rank(set,score,oriented){
   const {size,slots,rows}=set,table=new Float64Array(16*size)
   for(let at=0;at<4;at++)for(let piece=0;piece<4;piece++)for(let twist=0;twist<size;twist++){
     let sum=0
@@ -69,6 +71,7 @@ function rank(set,score){
   const best=[[],[]]
   let free=null
   for(const row of rows){
+    if(oriented&&row.keys.some(k=>k%size))continue
     const [a,b,c,d]=row.keys,value=table[a]+table[b]+table[c]+table[d]
     if(!free||value>free.value)free={row,value}
     if(!row.legal)continue
@@ -86,8 +89,8 @@ function paint(corner,edge){
   })
   return state
 }
-function infer(score){
-  const c=rank(corners,score),e=rank(edges,score),rows=[]
+function infer(score,oriented=false){
+  const c=rank(corners,score,oriented),e=rank(edges,score,oriented),rows=[]
   for(const odd of [0,1])for(const [i,j] of [[0,0],[0,1],[1,0]]){
     const x=c.best[odd][i],y=e.best[odd][j]
     rows.push({x,y,value:x.value+y.value})
@@ -259,10 +262,30 @@ function decide(ref,mode){
   return {status:'ready',state:state.map(c=>faces[c]).join(''),hint:'识别完成'}
 }
 
+// 练习时只推断末层。侧面下两排仅作明显冲突检测，不要求看清背面或白底。
+function quick(ref,mode){
+  const {rows}=ref,pll=mode==='PLL'
+  const seen=[...lastCells].filter(i=>rows[i].firm)
+  const off=cells.filter(i=>!lastCells.has(i)&&rows[i].strong&&rows[i].best!==color(i))
+  if(off.length>=4&&off.some(i=>!isRL(rows[i].best,color(i))))
+    return {status:'invalid',hint:'疑似前两层未完成，请检查后重新识别'}
+  if(pll&&seen.filter(i=>color(i)===D&&rows[i].strong&&rows[i].best!==D).length>=2)
+    return {status:'invalid',hint:'黄色面未全部朝上，请先完成 OLL'}
+  const partial={status:'pending',hint:'斜对镜头，露出黄面和两个相邻侧面的顶排，稍微调整角度'}
+  if(seen.length<7)return partial
+  const {state,margin}=infer(likelihood(ref),pll)
+  // 单视角下，最后两条棱有时只差一格证据。允许由置换奇偶确定顺序。
+  const conflicts=seen.filter(i=>rows[i].best!==state[i])
+  if(margin<1.6||conflicts.length>1||conflicts.some(i=>!isRL(rows[i].best,state[i])))
+    return partial
+  return {status:'ready',state:state.map(c=>faces[c]).join(''),hint:'识别完成'}
+}
+
 export class OpScanner {
-  constructor(mode){
+  constructor(mode,{assumeF2L=false}={}){
     if(mode!=='OLL'&&mode!=='PLL')throw Error('无效的 OP 练习类型')
     this.mode=mode
+    this.quick=assumeF2L
     this.stamp=-Infinity
     this.seen=0
     this.clear()
@@ -272,18 +295,24 @@ export class OpScanner {
     this.at=null
   }
   pending(hint){return {status:'pending',hint,seen:this.seen}}
+  compatible(state){
+    if(!this.ref)return true
+    const mismatch=cells.filter(i=>this.ref.rows[i].firm&&faces[this.ref.rows[i].best]!==state[i])
+    return mismatch.length<=1
+  }
   add(grid,stamp){
     if(!Number.isFinite(stamp)||stamp<=this.stamp)return this.pending(guide)
     this.stamp=stamp
     if(this.at!=null&&stamp-this.at>GAP)this.clear()
-    this.frames=this.frames.filter(f=>stamp-f.stamp<=MAX_AGE)
+    this.frames=this.frames.filter(f=>stamp-f.stamp<=(this.quick ? .65 : MAX_AGE))
     this.changed=this.changed.filter(f=>stamp-f.stamp<=1.5)
     this.refresh()
-    const placed=grid?.length===324?orient(grid,this.ref?.rows):null
+    const prior=this.ref?.rows
+    const placed=grid?.length===324?(orient(grid,prior)??(this.quick?orient(grid,basePrior,undefined,.23):null)):null
     const frame=placed&&normalize(placed,stamp)
     if(!frame){
       this.key=null
-      return this.pending(this.ref?missingView(this.ref.rows):'请将魔方完整放入画面，露出黄色面和相邻侧面')
+      return this.pending(this.ref&&!this.quick?missingView(this.ref.rows):'请将魔方完整放入画面，露出黄色面和相邻侧面')
     }
     this.at=stamp
     if(this.ref&&differs(frame,this.ref)){
@@ -300,9 +329,9 @@ export class OpScanner {
     this.changed=[]
     this.frames.push(frame)
     const same=this.frames.filter(f=>f.view===frame.view)
-    if(same.length>PER_VIEW)this.frames.splice(this.frames.indexOf(same[0]),1)
+    if(same.length>(this.quick?14:PER_VIEW))this.frames.splice(this.frames.indexOf(same[0]),1)
     this.refresh()
-    const result=decide(this.ref,this.mode)
+    const result=this.quick?quick(this.ref,this.mode):decide(this.ref,this.mode)
     if(result.status==='pending'){
       this.key=null
       return {...result,seen:this.seen}
@@ -310,13 +339,13 @@ export class OpScanner {
     // 结论要连续两帧一致，并有最短观察时间。
     const key=result.status+'/'+(result.state||result.hint),stable=this.key===key
     this.key=key
-    if(!stable||stamp-this.frames[0].stamp<.25)return this.pending('正在确认，请保持稳定')
+    if(!stable||stamp-this.frames[0].stamp<(this.quick ? .075 : .25))return this.pending('正在确认，请保持稳定')
     return {...result,seen:this.seen}
   }
   refresh(){
     if(!this.frames.length){this.ref=null;this.seen=0;return}
     const {frames,ref}=consensus(this.frames)
     this.frames=frames;this.ref=ref
-    this.seen=cells.filter(i=>ref.rows[i].firm).length
+    this.seen=cells.filter(i=>(!this.quick||lastCells.has(i))&&ref.rows[i].firm).length
   }
 }

@@ -169,10 +169,9 @@ const phase=(page,name,timeout=8000)=>page.waitForSelector('#opPage[data-phase='
 async function camera(page){
   let physical=cube.home
   const log=[],traces=[]
-  const shot=name=>page.screenshot({path:'assets/op-camera-'+name+'.png'})
+  const shot=async name=>process.env.OP_SHOTS&&page.screenshot({path:'assets/op-camera-'+name+'.png'})
   const show=state=>page.evaluate(s=>{opFixture.view.state=s},state)
-  const sweep=on=>page.evaluate(v=>opFixture.sweep(v),on)
-  // 展示整个魔方，直到页面自行离开扫描阶段。
+  // 单一视角保持不变，等待页面从识别和解算回到就绪。
   async function scanned(from,to){
     const start=Date.now()
     // 记录引导语、进度与姿态的变化，扫描过慢时据此定位。
@@ -188,10 +187,8 @@ async function camera(page){
         opTrace.push({t:Math.round(performance.now()-begin)/1000,seen,hint,yaw:Math.round(yaw),pitch:Math.round(pitch)})
       },50)
     })
-    await sweep(true)
-    try{await page.waitForFunction(from=>document.querySelector('#opPage').dataset.phase!==from,{timeout:60000},from)}
+    try{await page.waitForFunction(from=>![from,'solving'].includes(document.querySelector('#opPage').dataset.phase),{timeout:8000},from)}
     finally{
-      await sweep(false)
       const seen=await page.evaluate(()=>{clearInterval(opTracer);return {rows:opTrace,frames:opFrames}})
       traces.push({from,to,sec:(Date.now()-start)/1000,...seen})
       writeFileSync('assets/op-camera-trace.json',JSON.stringify(traces))
@@ -223,14 +220,27 @@ async function camera(page){
     const alg=kind==='correct'?q.alg:kind==='broken'?'R U F':
       banks[mode].find(o=>o.id!==q.id&&!solves(q.state,o.alg,mode)).alg
     assert.equal(solves(q.state,alg,mode),kind==='correct')
-    physical=perform(physical,alg)
-    await show(physical)
-    await pause(500)
+    await pause(370)
+    for(const m of fixedMoves(alg)){
+      physical=cube.apply(physical,z2[m[0]]+m.slice(1))
+      await show(physical)
+      await pause(124)
+    }
+    await pause(120)
+    // 一次拍表把镜头完全遮住，必须仅凭先前的动作还原末态。
+    const covered=log.length===3
+    if(covered)await page.evaluate(()=>opFixture.view.cover=true)
+    await pause(160)
     await page.keyboard.press('Space',{delay:50})
-    // 停表到扫描结束期间只应经过 after。
+    // 停表后进入末态识别，再在 Worker 内双向追踪。
     await page.waitForFunction(()=>opPhases.includes('after'),{timeout:8000})
     const ms=await scanned('after',kind==='broken'?'blocked':'ready')
+    if(covered)await page.evaluate(()=>opFixture.view.cover=false)
     const out=await snapshot(page)
+    if(kind!=='broken'){
+      const timing=await page.evaluate(mode=>JSON.parse(localStorage.getItem('godseye.op.v1.'+mode))[0].timing,mode)
+      assert.ok(timing&&timing.observationMs>=100&&timing.observationMs<850&&timing.executionTps>0,JSON.stringify({timing,out}))
+    }
     const row={mode,kind,name:q.name,alg,scanSec:(ms/1000).toFixed(1),verdict:out.data.verdict,phases:out.phases.join('>')}
     log.push(row)
     console.log(JSON.stringify(row))

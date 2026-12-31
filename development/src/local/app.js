@@ -85,7 +85,7 @@ async function station(){
         if(!opVision()||data.live||data.session!==camera.serial||!camera.connected)return
         camera.showPoints(data)
         // 相机检测期间不返回格色概率，跳过这些帧。其余空网格仍交给页面判断遮挡。
-        if(data.stamp>=opSince&&!camera.test?.measuring)op?.points({grid:data.grid,stamp:data.stamp})
+        if(data.stamp>=opSince&&!camera.test?.measuring)op?.points(data)
         return
       }
       if(!liveVision())return

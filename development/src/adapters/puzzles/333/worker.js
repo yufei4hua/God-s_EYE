@@ -13,6 +13,7 @@ import {Assets} from '../../../core/assets.js'
 import { Engine } from './vision/engine.js'
 import {packPose} from './vision/view-evidence.js'
 import { Tracker } from './vision/track.js'
+import {searchOp} from './op/search.js'
 
 import {visionStart,restoreTimeline,reviewLimit} from './vision/offline-policy.js'
 import {searchWindow} from './vision/search-window.js'
@@ -391,7 +392,14 @@ async function command(msg){
       await network.open(msg.opts.model)
       const out=await infer(batch,msg.opts.model)
       return {points:markers(out[0]),roi:batch[0].roi,grid:msg.opts.previewHz?null:engine.grid(out[0]),stamp:msg.stamp,
-        session:msg.opts.session}
+        row:msg.opTracking?out[0]:undefined,session:msg.opts.session}
+    }
+    case 'opSolve':{
+      const {times,before,rows}=msg,n=times.length
+      const hz=1000*(n-1)/(times[n-1]-times[0])
+      if(n<6||hz<5||hz>125||!Number.isFinite(hz))return null
+      const pose=engine.solve(calibrateYellowWhite(rows).rows,hz,before,()=>{},false,false,null,true)
+      return pose.cam?searchOp(engine.w,pose,msg):null
     }
     case 'begin':
       parallel(msg.opts.model)

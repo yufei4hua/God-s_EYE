@@ -50,10 +50,10 @@ export class LocalWorker {
       catch(e){this.pending.delete(id);reject(e)}
     })
   }
-  frame(type,video,opts,stamp){
+  frame(type,video,opts,stamp,opTracking=false){
     const image=typeof VideoFrame==='function'?new VideoFrame(video):null
     if(!image)return Promise.reject(Error('请改用支持 WebCodecs 的浏览器'))
-    return this.ask(type,{image,stamp,opts},[image])
+    return this.ask(type,{image,stamp,opts,opTracking},[image])
   }
   close(reason='已取消本次解算') {
     if(this.worker){
@@ -134,14 +134,17 @@ export class Processor {
     this.live=null
     this.status({})
   }
-  async preview(video,opts,stamp){
+  async preview(video,opts,stamp,opTracking=false){
     const lane=this.lanes[0]
     if(lane.run||this.live||this.previewing||!lane.worker.ready)return
     this.previewing=true
     try{
-      const msg=await lane.worker.frame('preview',video,opts,stamp)
+      const msg=await lane.worker.frame('preview',video,opts,stamp,opTracking)
       if(!lane.run&&!this.live)this.points(msg)
     }finally{this.previewing=false}
+  }
+  solveOp(clip){
+    return this.lanes[0].worker.ask('opSolve',clip)
   }
   prioritize(){
     if(!this.offline.worker)return
