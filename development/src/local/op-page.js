@@ -24,26 +24,9 @@ const markup=`
         <progress id="opProgress" max="14" value="0" aria-label="已看清的末层色块"></progress></div>
       <div id="opQuestion"><figure id="opFlat" hidden></figure></div>
       <div id="opTime" role="timer"></div>
-      <div class="op-result"><span id="opLast"></span><b id="opVerdict" role="status"></b><span id="opName"></span></div>
-      <div id="opTiming" class="note"></div>
+      <div class="op-result"><span id="opLast"></span><b id="opVerdict" role="status"></b><span id="opName"></span>
+        <span id="opTiming" class="note"></span></div>
     </div>
-    <div class="op-actions">
-      <button type="button" id="opConnect" class="primary"><i data-icon="cam"></i>连接相机</button>
-      <button type="button" id="opConfirm" class="primary">已准备好，开始练习</button>
-      <button type="button" id="opRescan" class="primary">重新扫描末态</button>
-      <button type="button" id="opResync" class="primary">重新扫描</button>
-      <button type="button" id="opAbandon" class="light">放弃本题</button>
-    </div>
-    <div id="opAfter">
-      <details id="opReference"><summary>参考手法</summary><code id="opReferenceAlg"></code></details>
-      <button type="button" id="opRepeat" class="link">再练此图案</button>
-      <button type="button" id="opDiscard" class="link">剔除本次</button>
-    </div>
-    <ol id="opGuide" aria-label="操作说明">
-      <li data-step="prepare"><b>准备</b><span id="opNeed"></span></li>
-      <li data-step="scan"><b>取景</b><span>露出黄面和两个相邻侧面的顶排。做公式时保持入镜，拍表后停稳即可。</span></li>
-      <li data-step="solve"><b>执行</b><span id="opHold"></span></li>
-    </ol>
     <form id="opEntry">
       <label for="opAlg">刚才执行的手序 · 黄顶绿前</label>
       <div class="op-entry-row">
@@ -52,6 +35,23 @@ const markup=`
       </div>
       <p id="opEntryError" role="alert"></p>
     </form>
+    <footer class="op-footer">
+      <div id="opReference"><span>参考手法</span><code id="opReferenceAlg"></code></div>
+      <div class="op-actions">
+        <button type="button" id="opConnect" class="primary"><i data-icon="cam"></i>连接相机</button>
+        <button type="button" id="opConfirm" class="primary">已准备好，开始练习</button>
+        <button type="button" id="opRescan" class="primary">重新扫描末态</button>
+        <button type="button" id="opResync" class="primary">重新扫描</button>
+        <button type="button" id="opAbandon" class="light">放弃本题</button>
+        <button type="button" id="opRepeat" class="link">再练此图案</button>
+        <button type="button" id="opDiscard" class="link">剔除本次</button>
+      </div>
+      <ol id="opGuide" aria-label="操作说明">
+        <li data-step="prepare"><b>准备</b><span id="opNeed"></span></li>
+        <li data-step="scan"><b>取景</b><span>露出顶面和两个相邻侧面的顶排，拍表后停稳。</span></li>
+        <li data-step="solve"><b>执行</b><span>黄顶绿前，扫描后到起表前不要转层。</span></li>
+      </ol>
+    </footer>
   </section>
   <aside class="op-side">
     <section id="opCameraCard">
@@ -67,7 +67,7 @@ const markup=`
           <button type="button" data-op-view="icon">图标</button>
         </div>
       </div>
-      <div id="opAngle" class="op-card-head"><span class="note">拖动魔方调整视角</span><button type="button" class="link" id="opResetView">复位视角</button></div>
+      <div id="opAngle" class="op-card-head"><span class="note" id="opViewHint"></span><button type="button" class="link" id="opResetView">复位视角</button></div>
       <label class="check-field"><input type="checkbox" id="opRandom">随机角度</label>
       <label class="check-field"><input type="checkbox" id="opStrict">严格 AUF<small id="opStrictNote"></small></label>
     </section>
@@ -82,7 +82,14 @@ const markup=`
 
 const titles={offline:'请连接相机',before:'扫描魔方当前状态',confirm:'准备魔方',ready:'准备就绪',running:'计时中',
   after:'已停表，保持魔方入镜',solving:'正在双向解算',input:'已停表，输入手序后判定',blocked:'需要重新同步'}
-const timing=t=>Number.isFinite(t?.executionTps)?'观察 '+clock(t.observationMs,2)+' s · 执行 '+clock(t.executionMs,2)+' s · 执行 TPS '+t.executionTps.toFixed(2):''
+function timing(t){
+  if(!Number.isFinite(t?.executionTps))return []
+  return [
+    el('span','op-observation','观察 '+clock(t.observationMs,2)+' s'),' · ',
+    el('span','op-execution','执行 '+clock(t.executionMs,2)+' s'),' · ',
+    el('span','op-tps','执行 TPS '+t.executionTps.toFixed(2))
+  ]
+}
 const verdict=r=>r.uncertain?'未确认':r.correct?'正确':'错误'
 
 export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailable}){
@@ -132,7 +139,7 @@ export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailab
   }
 
   const need=mode=>mode==='PLL'?'前两层需已复原，且顶面全黄。':'前两层需已复原，顶层可以是任意状态。'
-  const hold=()=>view==='cube'?'黄顶绿前，拖动只改变观察视角。':'黄顶绿前拿好，题图下方为前面。'
+  const hold=()=>view==='cube'?'黄顶绿前，拖动只改变视角。':'黄顶绿前，图标下方为前面。'
   const picture=(state,mode=session.mode)=>formulaIcon({id:'op',name:mode,family:mode},'',false,state)
   function hint(){
     const {phase,mode}=session,manual=session.source==='manual'
@@ -145,7 +152,7 @@ export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailab
       '连接后先扫描魔方当前状态。没有相机时可以改用手输手序。'
     if(phase==='confirm')return need(mode)+'不必完全复原。准备好后，每题接着上一题的状态做。'
     if(phase==='running')return '做完按任意键停表'
-    if(phase==='input')return '判定前不会显示参考手法。'
+    if(phase==='input')return '按黄顶绿前输入刚才执行的手序。'
     if(phase==='ready')return session.armed!=null?'松开后显示新题':manual?
       hold()+'按下空格，松开起表':
       '按下空格，松开起表。扫描后如拧动过魔方，请先点“重新扫描”。'
@@ -160,7 +167,8 @@ export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailab
     shownQuestion=key
     const flat=$('opFlat')
     flat.hidden=view!=='icon'
-    cube.root.hidden=$('opAngle').hidden=view!=='cube'
+    cube.root.hidden=$('opResetView').hidden=view!=='cube'
+    $('opViewHint').textContent=view==='cube'?'拖动魔方调整视角':'图标下方为前面'
     if(view==='cube'){
       flat.replaceChildren()
       return cube.show(question?.state??solvedState,!question)
@@ -186,7 +194,11 @@ export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailab
       const item=el('li',r.correct?'':'wrong')
       if(/^[URFDLB]{54}$/.test(r.state))item.append(picture(r.state))
       item.append(el('span','',r.name),el('b','',clock(r.ms,2)),el('small','',verdict(r)))
-      if(r.timing)item.append(el('div','note',timing(r.timing)))
+      if(r.timing){
+        const detail=el('div','note')
+        detail.append(...timing(r.timing))
+        item.append(detail)
+      }
       return item
     }))
     $('opEmpty').hidden=rows.length>0
@@ -223,7 +235,8 @@ export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailab
     paintQuestion();paintTime();paintHistory()
     $('opLast').textContent=!last?'':lastRow?'上一题':'上一题 · 已剔除'
     $('opVerdict').textContent=last?verdict(last):''
-    $('opTiming').textContent=last?.uncertain?'未能还原手序，可能有误，未计入正确率。':timing(last?.trace)
+    if(last?.uncertain)$('opTiming').textContent='未能还原手序，可能有误，未计入正确率。'
+    else $('opTiming').replaceChildren(...timing(last?.trace))
     $('opTiming').hidden=!$('opTiming').textContent
     $('opName').textContent=last?.question.name||''
     $('opProgress').hidden=phase!=='before'&&phase!=='after'
@@ -232,19 +245,19 @@ export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailab
 
     $('opConnect').hidden=phase!=='offline'
     $('opConfirm').hidden=phase!=='confirm'
-    $('opGuide').hidden=manual||running
-    $('opNeed').textContent=need(mode)
-    $('opHold').textContent=hold()+'扫描完成到起表前不要拧层。'
+    $('opGuide').hidden=manual
+    $('opNeed').textContent=mode==='PLL'?'前两层复原，顶面全黄。':'前两层复原，顶层不限。'
     $('opRescan').hidden=phase!=='blocked'||!attempt
-    $('opResync').hidden=!!attempt||!(phase==='blocked'||!manual&&phase==='ready')
+    $('opResync').hidden=manual||phase==='offline'||!$('opRescan').hidden
+    $('opResync').disabled=!!attempt||!['ready','blocked'].includes(phase)
     $('opResync').className=phase==='blocked'?'primary':'light'
     $('opAbandon').hidden=!attempt||running
     $('opEntry').hidden=phase!=='input'
-    $('opAfter').hidden=!last
-    $('opRepeat').hidden=phase!=='ready'
-    $('opDiscard').hidden=!lastRow
-    if(!last)$('opReference').open=false
-    if(!$('opReference').open)$('opReferenceAlg').textContent=''
+    $('opRepeat').hidden=!last||phase!=='ready'
+    $('opDiscard').hidden=!last||!lastRow
+    // 与当前题面同步，不读取预先抽好的下一题。
+    const alg=(attempt||last)?.question.alg||''
+    if($('opReferenceAlg').textContent!==alg)$('opReferenceAlg').textContent=alg
     const entered=phase!==shownPhase
     if(entered){
       shownPhase=phase
@@ -264,11 +277,11 @@ export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailab
     if(running&&entered)reveal()
     if(running&&!frame)frame=requestAnimationFrame(loop)
   }
-  // 起表前可能停在历史记录或手输框附近，题面或时间不完整时才滚动。
+  // 起表前可能停在历史记录附近。为拍表后的手序框或成绩预留空间，避免输入时浏览器滚动。
   function reveal(){
     const top=$('opQuestion').getBoundingClientRect().top,bottom=$('opTime').getBoundingClientRect().bottom
     const limit=Math.max(0,$('opPad').parentElement.getBoundingClientRect().top)
-    if(top<limit||bottom>innerHeight)$('opPad').scrollIntoView({block:'start',behavior:'instant'})
+    if(top<limit||bottom+90>innerHeight)$('opPad').scrollIntoView({block:'start',behavior:'instant'})
   }
   function paintCamera(){
     const video=$('opPreview'),stream=active&&session.source==='camera'&&camera.stream||null
@@ -363,10 +376,6 @@ export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailab
     stored(history.clear(session.mode))
     lastRow=null;rows=[]
     render()
-  }
-  $('opReference').ontoggle=()=>{
-    const {last}=session
-    $('opReferenceAlg').textContent=$('opReference').open&&last?last.question.alg:''
   }
   $('opRandom').onchange=()=>{session.configure({randomAngle:$('opRandom').checked});remember()}
   $('opStrict').onchange=()=>{session.configure({strictAUF:$('opStrict').checked});remember()}

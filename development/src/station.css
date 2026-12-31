@@ -414,50 +414,49 @@ body:has(#analytics:not([hidden]) #phaseStats:not([hidden])) .phase-panel :is(g[
 .op-bar .link{font-size:14px}
 .op-source{margin-left:auto}
 .op-main{flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr) clamp(290px,25vw,370px)}
-.op-stage{display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:14px;padding:18px clamp(16px,4vw,70px) 26px;min-width:0;min-height:0;overflow:auto}
+.op-stage{display:flex;flex-direction:column;align-items:center;gap:clamp(6px,1vh,12px);padding:10px clamp(16px,3vw,60px) 12px;
+  min-width:0;min-height:0;overflow:auto;scrollbar-gutter:stable both-edges}
 .op-stage>*{flex-shrink:0}
-#opPad{width:100%;max-width:820px;flex:1 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(8px,1.8vh,20px);
-  text-align:center;user-select:none;-webkit-user-select:none;touch-action:manipulation;border-radius:18px;padding:14px}
+#opPad{width:100%;max-width:820px;display:flex;flex-direction:column;align-items:center;gap:clamp(6px,1vh,12px);
+  text-align:center;user-select:none;-webkit-user-select:none;touch-action:manipulation}
 .op-state{min-height:76px}
 #opStatus{font-size:20px;font-weight:600}
 #opHint{font-size:14px;color:var(--muted);margin-top:4px;text-wrap:balance}
 [data-phase=running] #opStatus{color:var(--blue)}
 [data-phase=blocked] #opStatus{color:var(--orange)}
-#opQuestion{display:flex;justify-content:center;align-items:center;gap:clamp(14px,3vw,44px);height:clamp(170px,38vh,390px);width:100%}
-/* 出结果后题面让位给判定和参考手法。 */
-#opPage:not([data-verdict=""]) #opQuestion{height:clamp(150px,27vh,300px)}
-#opPage:not([data-verdict=""]) #opTime{font-size:clamp(48px,8.5vh,92px)}
-#opQuestion figure{margin:0;height:100%;aspect-ratio:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px}
-#opQuestion svg{flex:1;min-height:0;width:100%}
-#opQuestion .op-sample{height:86%;opacity:.6}
-#opFlat{justify-content:center}
-.op-cube{height:100%;aspect-ratio:1.09;max-width:100%;min-width:0;container-type:size;position:relative;
-  cursor:grab;touch-action:none;user-select:none;isolation:isolate}
+/* 题面只随窗口尺寸变化，给底部手法、操作和说明预留空间。 */
+#opQuestion{display:flex;justify-content:center;align-items:center;width:100%;height:clamp(186px,min(48vh,85vh - 330px),515px)}
+#opPage[data-verdict=""] .op-result{display:none}
+#opFlat,.op-cube{height:100%;aspect-ratio:1.09;max-width:100%;min-width:0}
+#opFlat{margin:0;display:grid;place-items:center;grid-template:minmax(0,1fr)/minmax(0,1fr)}
+#opFlat svg{width:100%;height:100%}
+#opQuestion .op-sample{opacity:.6}
+.op-cube{container-type:size;position:relative;cursor:grab;touch-action:none;user-select:none;isolation:isolate}
 .op-cube:active{cursor:grabbing}
 .op-cube:focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-radius:12px}
-.op-solid,.op-projections{--unit:min(15.3cqw,16.4cqh);--camera:perspective(calc(19.23 * var(--unit))) var(--orbit);
-  --center:translate(-50%,-50%) translateY(calc(.32 * var(--unit)));
+.op-solid,.op-projections{--unit:min(14.4cqw,15.6cqh);
+  transform-style:preserve-3d;transform:translate(-50%,-50%) perspective(calc(19.23 * var(--unit))) var(--orbit);
   position:absolute;left:50%;top:50%;width:calc(3 * var(--unit));aspect-ratio:1}
-.op-solid{transform-style:preserve-3d;transform:var(--center) var(--camera)}
-.op-projections{transform:var(--center)}
+/* 实体和投影只相差沿面法线的固定距离，一起随魔方旋转。 */
+.op-solid{--distance:1.5}
+.op-projections{--distance:3.15}
 .op-face{position:absolute;inset:0;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);
-  --face:var(--plane) translateZ(calc(1.5 * var(--unit)));transform:var(--face);background:#0b1019ad}
+  transform:var(--plane) translateZ(calc(var(--distance) * var(--unit)));background:#0b1019ad}
 .op-face span{margin:5.4%;border-radius:5%;box-shadow:inset 0 1px 2px #ffffff42,inset 0 -1px 2px #08163221}
-.op-projections .op-face{background:none;
-  transform:translate(calc(var(--dx) * var(--unit)),calc(var(--dy) * var(--unit))) var(--camera) var(--face)}
-#opAngle{min-height:22px;margin-top:-3px}
+.op-projections .op-face{background:none}
+#opAngle{min-height:28px;margin-top:-3px}
 #opAngle .link{font-size:13px;padding:3px 6px}
-#opPage[data-view=cube][data-phase=running] #opQuestion{height:clamp(195px,48vh,515px)}
 .op-cover{height:78%;aspect-ratio:1;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);gap:2.4%;color:#7d8ea8;font-size:clamp(20px,2.2vw,28px);font-weight:600;letter-spacing:.03em}
 .op-cover span{display:grid;place-items:center;border-radius:9%;background:#f3f6fa;box-shadow:inset 0 0 0 1px #e3e9f2}
 .op-cover span:nth-child(5){background:#e9eff8}
 [data-armed=true] .op-cover{color:var(--mint)}
 [data-armed=true] .op-cover span{background:#effaf6;box-shadow:inset 0 0 0 1px #cdeadf}
-#opTime{font:600 clamp(54px,11vh,116px)/1 var(--data);letter-spacing:-.06em}
+#opTime{font:600 clamp(50px,9vh,100px)/1 var(--data);letter-spacing:-.06em}
 #opPage:is([data-phase=offline],[data-phase=before],[data-phase=confirm],[data-phase=ready],[data-phase=blocked])[data-verdict=""][data-armed=false] #opTime{color:#b3bfd1}
 [data-armed=true] #opTime{color:var(--mint)}
 :is([data-phase=after],[data-phase=input]) #opTime{color:var(--blue)}
-.op-result{display:flex;align-items:center;justify-content:center;gap:12px;min-height:32px;font-size:16px}
+.op-result{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px;width:100%;min-height:32px;font-size:16px}
+#opTiming{flex-basis:100%;text-align:center}
 #opLast{font-size:14px;color:var(--muted)}
 #opVerdict:not(:empty){font-size:15px;padding:3px 13px;border-radius:8px;color:#00644f;background:#e2f8f0}
 [data-verdict=wrong] #opVerdict:not(:empty){color:#9d351d;background:#ffede6}
@@ -465,24 +464,24 @@ body:has(#analytics:not([hidden]) #phaseStats:not([hidden])) .phase-panel :is(g[
 #opProgress::-webkit-progress-bar{background:#e6ecf5}
 #opProgress::-webkit-progress-value{background:var(--blue);border-radius:6px;transition:width .2s}
 #opProgress::-moz-progress-bar{background:var(--blue)}
-#opGuide{list-style:none;margin:0;padding:13px 0;width:100%;max-width:820px;display:grid;grid-template-columns:.8fr 1.2fr 1.1fr;background:var(--cloud);border-radius:12px;font-size:13px;line-height:1.6;color:var(--muted)}
-#opGuide li{padding:0 18px}
+.op-footer{width:min(820px,100%);margin-top:auto;display:flex;flex-direction:column;gap:6px}
+#opGuide{list-style:none;margin:0;padding:10px 0;display:grid;grid-template-columns:.8fr 1.2fr 1.1fr;background:var(--cloud);border-radius:12px;font-size:13px;line-height:1.5;color:var(--muted)}
+#opGuide li{padding:0 14px}
 #opGuide li+li{border-left:1px solid var(--line)}
-#opGuide b{display:block;color:var(--ink);font-weight:600}
+#opGuide b{margin-right:8px;color:var(--ink);font-weight:600}
 #opPage:is([data-phase=before],[data-phase=after]) [data-step=scan] b,#opPage[data-phase=ready] [data-step=solve] b{color:var(--blue)}
-.op-actions,#opAfter{display:flex;align-items:center;justify-content:center;gap:8px 16px;flex-wrap:wrap}
-.op-actions:not(:has(>:not([hidden]))){display:none}
+.op-actions{display:flex;align-items:center;justify-content:center;gap:6px 16px;flex-wrap:wrap;min-height:36px}
+.op-actions button{font-size:14px;min-height:36px;padding:6px 12px}
 #opEntry{width:min(560px,100%)}
 #opEntry label{font-size:14px;color:var(--muted)}
 .op-entry-row{display:flex;gap:10px;margin-top:6px}
 .op-entry-row input{flex:1;min-width:0;border:1px solid #bbc9db;border-radius:10px;padding:10px 12px;font:16px/1.4 var(--data)}
 .op-entry-row button{padding-inline:22px}
 #opEntryError{font-size:13px;color:var(--orange);min-height:22px;margin-top:5px}
-#opReference{font-size:13px;color:var(--muted)}
-#opReference summary{padding:5px 0;font-weight:500}
-#opReference[open]{flex-basis:100%;text-align:center}
-#opReference summary:hover{color:var(--blue)}
-#opReferenceAlg{display:block;font:600 17px/1.6 var(--data);color:#203758;overflow-wrap:anywhere}
+#opReference{display:flex;align-items:baseline;justify-content:center;gap:10px;min-height:28px;font-size:13px;color:var(--muted)}
+#opReference span{flex:none}
+#opReferenceAlg{font:600 17px/1.55 var(--data);color:#203758;overflow-wrap:anywhere}
+#opReferenceAlg:empty::before{content:'—';color:var(--muted)}
 .op-side{background:#f7f9fc;border-left:1px solid var(--line);padding:20px clamp(16px,1.6vw,26px);overflow:auto;min-height:0;display:flex;flex-direction:column;gap:20px}
 .op-card-head{display:flex;align-items:center;justify-content:space-between;min-height:32px}
 .op-card-head h3{font-size:15px}
@@ -508,25 +507,37 @@ body:has(#analytics:not([hidden]) #phaseStats:not([hidden])) .phase-panel :is(g[
 #opHistory{list-style:none;margin:4px 0 0;padding:0}
 #opHistory li{display:grid;grid-template-columns:34px minmax(0,1fr) auto 34px;gap:10px;align-items:center;min-height:46px;border-bottom:1px solid #e8edf3;font-size:14px}
 #opHistory svg{width:34px;height:34px}
-#opHistory span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;grid-column:2}
+#opHistory li>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;grid-column:2}
+.op-observation,.op-execution,.op-tps{white-space:nowrap;font-weight:500;font-variant-numeric:tabular-nums}
+.op-observation{color:#bd394b}
+.op-execution{color:#087653}
+.op-tps{color:#235ec1}
 #opHistory small{color:var(--mint);text-align:right}
 #opHistory li:has(.note){row-gap:2px;padding:5px 0}
 #opHistory li .note{grid-column:1/-1;font-size:12px}
 [data-verdict=uncertain] #opVerdict:not(:empty){background:#fff4d8;color:#825300}
 #opHistory .wrong :is(b,small){color:#ab3908}
 #opPage[data-phase=running] :is(.op-side,.op-bar .mode){opacity:.28}
+@media(min-width:801px) and (max-width:1080px){
+  #opQuestion{height:clamp(186px,min(48vh,85vh - 354px),515px)}
+  #opGuide li{padding-inline:8px}
+  #opReferenceAlg{font-size:15px}
+}
 @media(max-width:800px){
   .op-bar{flex-wrap:wrap;gap:8px 14px;min-height:0}
   .op-main{display:block;flex:none}
-  .op-stage{min-height:calc(100dvh - 104px);padding:10px 12px 18px;gap:10px;overflow:visible}
-  #opGuide{grid-template-columns:1fr;gap:8px;padding:12px 14px}
+  .op-stage{min-height:calc(100dvh - 104px);padding:6px 12px 10px;gap:6px;overflow:visible}
+  #opPad{gap:6px}
+  #opGuide{grid-template-columns:1fr;gap:3px;padding:7px 10px;font-size:12px;line-height:1.4}
+  #opGuide b{margin-right:0}
   #opGuide li{display:grid;grid-template-columns:32px 1fr;gap:8px;padding:0}
   #opGuide li+li{border:0}
-  #opPad{padding:6px}
-  #opQuestion{height:min(38dvh,62vw)}
-  #opPage[data-view=cube][data-phase=running] #opQuestion{height:min(44dvh,81vw)}
-  #opPage:not([data-verdict=""]) #opQuestion{height:min(30dvh,43vw)}
-  #opTime{font-size:clamp(50px,17vw,92px)}
+  .op-state{min-height:84px}
+  #opQuestion{height:min(81vw,clamp(170px,80dvh - 355px,44dvh))}
+  #opTime{font-size:clamp(46px,15vw,80px)}
+  .op-actions{column-gap:4px}
+  .op-actions button{padding-inline:7px}
+  #opReferenceAlg{font-size:15px}
   .op-side{border-left:0;border-top:1px solid var(--line);overflow:visible}
   .op-screen{max-width:420px;margin-inline:auto}
 }
@@ -534,12 +545,14 @@ body:has(#analytics:not([hidden]) #phaseStats:not([hidden])) .phase-panel :is(g[
   .op-bar h2{margin-left:auto}
   .op-bar .mode button{padding:5px 10px;font-size:13px}
 }
+@media(max-height:450px) and (max-width:800px){
+  #opQuestion{height:min(38dvh,81vw)}
+  #opTime{font-size:clamp(42px,13dvh,58px)}
+}
 @media(max-height:680px) and (min-width:801px){
   .op-bar{min-height:58px}
   .op-stage{padding-block:8px 12px;gap:8px}
   .op-state{min-height:66px}
   #opStatus{font-size:17px}
-  #opQuestion{height:34vh}
-  #opPage:not([data-verdict=""]) .op-stage{gap:4px}
   #opGuide{padding:9px 0}
 }

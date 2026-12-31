@@ -108,7 +108,6 @@ await run('dist/GodsEYE-OP.html',async page=>{
       assert.equal(await op('phase'),'ready')
       for(let n=0;n<rounds;n++){
         const miss=await attempt(mode,'')
-        await page.click('#opReference summary')
         await page.waitForFunction(()=>document.querySelector('#opReferenceAlg').textContent.trim())
         const alg=await text('#opReferenceAlg')
         await page.click('#opRepeat')

@@ -62,14 +62,18 @@ await run('GodsEye-Wired-Blind.html',async page=>{
     await phase('ready')
     // 出结果后保留上一题供对照，新题在松开前不能出现。
     const before=await page.$eval('#opQuestion',e=>e.innerHTML)
-    if(!await data('verdict'))assert(await covered(),'起表前应遮住题面')
+    if(!await data('verdict')){
+      assert(await covered(),'起表前应遮住题面')
+      assert.equal(await text('#opReferenceAlg'),'','起表前不能泄露预抽题的参考手法')
+    }
     await page.keyboard.down('Space')
     await page.waitForFunction(()=>document.querySelector('#opPage').dataset.armed==='true')
     assert.equal(await page.$eval('#opQuestion',e=>e.innerHTML),before,'按住时不能提前显示新题')
     assert.equal(await data('phase'),'ready')
     await page.keyboard.up('Space')
     await phase('running')
-    await page.waitForSelector('#opQuestion .op-cube:not(.op-sample)',{visible:true})
+    await page.waitForSelector('#opQuestion .op-cube:not(.op-sample),#opFlat svg',{visible:true})
+    assert(await reference(),'出题时同时显示参考手法')
     assert.equal(await text('#opName'),'','计时中不应泄露图案名')
     assert.equal(await data('verdict'),'')
   }
@@ -94,9 +98,7 @@ await run('GodsEye-Wired-Blind.html',async page=>{
     assert(await text('#opName'))
   }
   async function reference(){
-    await page.waitForSelector('#opReference',{visible:true})
-    if(!await page.$eval('#opReference',e=>e.open))await page.click('#opReference summary')
-    await page.waitForFunction(()=>document.querySelector('#opReferenceAlg').textContent.trim())
+    await page.waitForSelector('#opReferenceAlg',{visible:true})
     return text('#opReferenceAlg')
   }
   async function repeat(){
@@ -106,7 +108,7 @@ await run('GodsEye-Wired-Blind.html',async page=>{
   }
   // 计时中题面和时间必须完整可见，且不被滚动容器裁掉。
   async function visible(name){
-    const parts=await page.evaluate(()=>['#opQuestion .op-cube:not(.op-sample)','#opTime'].map(sel=>{
+    const parts=await page.evaluate(()=>['#opQuestion','#opTime'].map(sel=>{
       const e=document.querySelector(sel),r=e.getBoundingClientRect()
       let top=0,bottom=innerHeight
       for(let p=e.parentElement;p;p=p.parentElement)if(/auto|scroll/.test(getComputedStyle(p).overflowY)){
@@ -120,15 +122,25 @@ await run('GodsEye-Wired-Blind.html',async page=>{
   const historyCount=n=>page.waitForFunction(n=>document.querySelectorAll('#opHistory li').length===n,{},n)
 
   const orbit=()=>page.$eval('.op-cube',e=>e.style.getPropertyValue('--orbit'))
+  // 去掉实体面的局部变换后，投影应始终只沿该面的法线平移。
+  const projectionOffsets=()=>page.$$eval('.op-projections [data-face]',panels=>panels.map(p=>{
+    const matrix=e=>new DOMMatrix(getComputedStyle(e).transform)
+    const face=document.querySelector('.op-solid [data-face='+p.dataset.face+']')
+    const offset=matrix(face).inverse().multiply(matrix(p))
+    return [offset.m41,offset.m42,offset.m43].map(n=>Math.round(n*100)/100)
+  }))
   async function drag(){
     const box=await (await page.$('.op-cube')).boundingBox()
     const x=box.x+box.width/2,y=box.y+box.height/2
     const before=await orbit()
+    const offsets=await projectionOffsets()
+    assert(offsets.every(([x,y,z])=>!x&&!y&&z>0))
     await page.mouse.click(x,y)
     await page.mouse.down()
     await page.mouse.move(x+50,y+12,{steps:5})
     await page.mouse.up()
     assert.notEqual(await orbit(),before)
+    assert.deepEqual(await projectionOffsets(),offsets)
   }
 
   await watchKeys()
@@ -147,6 +159,10 @@ await run('GodsEye-Wired-Blind.html',async page=>{
     assert.equal(await pressed(button),'true')
     assert.equal(await data('view'),name)
   }
+  const layout=()=>page.evaluate(()=>['#opQuestion> :not([hidden])','#opTime','#opReference','.op-actions','#opRandom'].map(sel=>{
+    const {x,y,width,height}=document.querySelector(sel).getBoundingClientRect()
+    return [x,y,width,height]
+  }))
 
   // 进出，并确认退出后空格只交给主计时器。
   await open()
@@ -215,10 +231,13 @@ await run('GodsEye-Wired-Blind.html',async page=>{
 
     const stickers=()=>page.$eval('.op-solid',e=>e.innerHTML)
     const question=await stickers()
+    const displayed=await reference()
+    assert(displayed)
     // 停表时长按产生的自动重复不能提交或再次起表，也不影响手输。
     await since(150)
     await page.keyboard.down('Space')
     await phase('input')
+    assert.equal(await reference(),displayed)
     await page.waitForFunction(()=>document.activeElement.id==='opAlg')
     for(let i=0;i<4;i++)await page.keyboard.down('Space')
     assert.equal(await page.$eval('#opAlg',e=>e.value),'','停表按键的自动重复不能输入空格')
@@ -241,7 +260,10 @@ await run('GodsEye-Wired-Blind.html',async page=>{
     await historyCount(2)
     assert.equal(await page.$$eval('#opQuestion .op-cube',list=>list.length),1)
     assert.equal(await stickers(),question,'答错后应保留原题')
+    const cubeLayout=await layout()
     await setView('icon')
+    assert.deepEqual(await layout(),cubeLayout,'切换观察模式应保留布局')
+    assert.equal(await reference(),displayed,'原题手法自动保持显示')
     assert.equal(await page.$$eval('#opFlat svg',list=>list.length),1)
     assert(await page.$eval('.op-cube',e=>e.hidden))
     await setView('cube')
@@ -252,11 +274,15 @@ await run('GodsEye-Wired-Blind.html',async page=>{
     await check(mode+'-wrong')
 
     // 上次错解留下的 AUF 不影响下一题，正确手法应通过。
+    await setView('icon')
     await repeat()
     await start()
+    assert.equal(await reference(),alg)
     await stop()
     await fill(alg)
     await verdict('correct')
+    assert.deepEqual(await layout(),cubeLayout)
+    await setView('cube')
     assert.equal(await text('#opName'),name,'重练应是同一图案')
     await historyCount(3)
     await check(mode+'-correct')

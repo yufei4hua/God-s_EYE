@@ -162,8 +162,13 @@ async function openPage(page){
   await page.evaluate(()=>{
     const root=document.querySelector('#opPage')
     window.opPhases=[root.dataset.phase]
-    new MutationObserver(()=>{if(opPhases.at(-1)!==root.dataset.phase)opPhases.push(root.dataset.phase)})
-      .observe(root,{attributes:true,attributeFilter:['data-phase']})
+    window.opBounds=[]
+    new MutationObserver(()=>{
+      if(opPhases.at(-1)===root.dataset.phase)return
+      opPhases.push(root.dataset.phase)
+      const {x,y,width,height}=root.querySelector('.op-solid').getBoundingClientRect()
+      opBounds.push([x,y,width,height])
+    }).observe(root,{attributes:true,attributeFilter:['data-phase']})
   })
 }
 const snapshot=page=>page.evaluate(()=>{
@@ -217,13 +222,23 @@ async function camera(page){
       const old=await readQuestion(page,mode)
       assert.equal(old.name,previous.name,'起表前泄露新题')
     }else assert.equal(await page.$('#opQuestion .op-cube:not(.op-sample)'),null,'起表前泄露题面')
-    await page.evaluate(()=>{opPhases.length=0})
+    await page.evaluate(()=>{opPhases.length=opBounds.length=0})
     await page.keyboard.down('Space')
     await page.waitForSelector('#opPage[data-armed=true]',{timeout:3000})
     assert.equal(await picture(),before,'松开前题面已变化')
     await page.keyboard.up('Space')
     await phase(page,'running')
     const q=await readQuestion(page,mode)
+    const reference=()=>page.$eval('#opReferenceAlg',e=>e.textContent)
+    const algShown=await reference()
+    assert(algShown&&solves(q.state,algShown,mode),'参考手法应匹配当前题面')
+    const footer=()=>page.evaluate(()=>['#opReference','#opResync','#opGuide'].map(sel=>{
+      const {top,bottom}=document.querySelector(sel).getBoundingClientRect()
+      return [top,bottom]
+    }))
+    const runningFooter=await footer()
+    assert(runningFooter.every(([top,bottom])=>top>0&&bottom>top))
+    assert(await page.$eval('#opResync',e=>e.disabled),'计时中不能重扫')
     if(!log.some(r=>r.mode===mode))await shot(mode.toLowerCase()+'-running')
     const alg=kind==='correct'?q.alg:
       banks[mode].find(o=>o.id!==q.id&&!solves(q.state,o.alg,mode)).alg
@@ -247,6 +262,10 @@ async function camera(page){
     const ms=await scanned('after','ready')
     if(covered)await page.evaluate(()=>opFixture.view.cover=false)
     const out=await snapshot(page)
+    assert.equal(await reference(),algShown)
+    assert.deepEqual(await footer(),runningFooter,'判定后底部区域应保持原位')
+    const bounds=await page.evaluate(()=>opBounds)
+    for(const box of bounds)assert.deepEqual(box,bounds[0],'魔方位置与大小应保持不变 '+out.phases.join('>'))
     const timing=await page.evaluate(mode=>JSON.parse(localStorage.getItem('godseye.op.v1.'+mode))[0].timing,mode)
     assert.ok(timing&&timing.observationMs>=100&&timing.observationMs<850&&timing.executionTps>0,JSON.stringify({timing,out}))
     const row={mode,kind,name:q.name,alg,scanSec:(ms/1000).toFixed(1),verdict:out.data.verdict,phases:out.phases.join('>')}

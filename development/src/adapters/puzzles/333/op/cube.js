@@ -44,7 +44,7 @@ export function opCube(parent,saved,remember){
   let state,drag
   function rotate(){
     root.style.setProperty('--orbit','rotateX('+(-pitch)+'deg) rotateY('+(-yaw)+'deg)')
-    const [right,,eye]=modelBasis('D',yaw*rad,pitch*rad)
+    const [,,eye]=modelBasis('D',yaw*rad,pitch*rad)
     // 分别选取左右轴、前后轴上远离观察者的那一面。接近棱线时淡出，避免翻面跳变。
     for(const [k,ghost] of ghosts.entries()){
       const near=k+1,depth=dot(NORMAL[near],eye)
@@ -53,11 +53,7 @@ export function opCube(parent,saved,remember){
         locate(ghost,i)
         if(state)paint(ghost,state)
       }
-      const horizontal=dot(NORMAL[i],right)
-      const vertical=(1-horizontal*horizontal)*Math.cos(pitch*rad)
-      ghost.style.setProperty('--dx',1.22*horizontal)
-      ghost.style.setProperty('--dy',-1.32*vertical*Math.sign(pitch))
-      ghost.style.opacity=.66*Math.min(1,Math.abs(depth)*6,Math.abs(pitch)/12)
+      ghost.style.opacity=.66*Math.min(1,Math.abs(depth)*6)
     }
   }
   function save(){
