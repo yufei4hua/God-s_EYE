@@ -95,10 +95,12 @@ function verifyModel(){
 
 // 从用户实际看到的五个面读取贴纸颜色，同时确认末层投影没有被前景遮住。
 async function readQuestion(page,mode){
-  const patches=await page.$$eval('#opQuestion figure:first-child .op-cube [data-face]',panels=>
-    panels.map(p=>[p.dataset.face,...Array.from(p.querySelectorAll('polygon[stroke]'),e=>{
+  const patches=await page.$$eval('#opQuestion .op-cube [data-face]',panels=>
+    panels.filter(p=>p.closest('.op-projections')||'UFR'.includes(p.dataset.face))
+    .map(p=>[p.dataset.face,...Array.from(p.children,e=>{
       const r=e.getBoundingClientRect()
-      return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===e?e.getAttribute('fill'):null
+      if(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)!==e)return null
+      return '#'+e.style.backgroundColor.match(/[0-9]+/g).map(n=>Number(n).toString(16).padStart(2,'0')).join('')
     })]))
   const color={'#ffda32':'U','#ff851c':'R','#13a977':'F','#f6f7fa':'D','#e43846':'L','#277aea':'B'}
   const cells=Array(54).fill('-')
@@ -214,7 +216,7 @@ async function camera(page){
     if(await page.$eval('#opPage',e=>e.dataset.verdict)){
       const old=await readQuestion(page,mode)
       assert.equal(old.name,previous.name,'起表前泄露新题')
-    }else assert.equal(await page.$('#opQuestion figure'),null,'起表前泄露题面')
+    }else assert.equal(await page.$('#opQuestion .op-cube:not(.op-sample)'),null,'起表前泄露题面')
     await page.evaluate(()=>{opPhases.length=0})
     await page.keyboard.down('Space')
     await page.waitForSelector('#opPage[data-armed=true]',{timeout:3000})

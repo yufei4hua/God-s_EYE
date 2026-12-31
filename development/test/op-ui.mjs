@@ -27,10 +27,9 @@ await run('GodsEye-Wired-Blind.html',async page=>{
   })
   const since=ms=>page.waitForFunction(ms=>performance.now()-opKeyTimes.at(-1)[1]>ms,{},ms)
   const covered=()=>page.$eval('#opQuestion',e=>{
-    if(e.querySelector('figure'))return false
     if(e.querySelector('.op-cover'))return !e.querySelector('svg')
-    const panels=[...e.querySelectorAll('.op-sample [data-face]')]
-    return panels.length===5&&panels.every(p=>new Set([...p.querySelectorAll('polygon[stroke]')].map(t=>t.getAttribute('fill'))).size===1)
+    const panels=[...e.querySelectorAll('.op-sample .op-solid [data-face]')]
+    return panels.length===6&&panels.every(p=>p.children.length===9&&new Set([...p.children].map(t=>t.style.backgroundColor)).size===1)
   })
   async function check(name,shot=true){
     const bad=await page.evaluate(()=>{
@@ -70,7 +69,7 @@ await run('GodsEye-Wired-Blind.html',async page=>{
     assert.equal(await data('phase'),'ready')
     await page.keyboard.up('Space')
     await phase('running')
-    await page.waitForSelector('#opQuestion svg',{visible:true})
+    await page.waitForSelector('#opQuestion .op-cube:not(.op-sample)',{visible:true})
     assert.equal(await text('#opName'),'','计时中不应泄露图案名')
     assert.equal(await data('verdict'),'')
   }
@@ -107,7 +106,7 @@ await run('GodsEye-Wired-Blind.html',async page=>{
   }
   // 计时中题面和时间必须完整可见，且不被滚动容器裁掉。
   async function visible(name){
-    const parts=await page.evaluate(()=>['#opQuestion svg','#opTime'].map(sel=>{
+    const parts=await page.evaluate(()=>['#opQuestion .op-cube:not(.op-sample)','#opTime'].map(sel=>{
       const e=document.querySelector(sel),r=e.getBoundingClientRect()
       let top=0,bottom=innerHeight
       for(let p=e.parentElement;p;p=p.parentElement)if(/auto|scroll/.test(getComputedStyle(p).overflowY)){
@@ -119,6 +118,18 @@ await run('GodsEye-Wired-Blind.html',async page=>{
     assert(parts.every(p=>p.ok),name+' 主区不可见 '+JSON.stringify(parts))
   }
   const historyCount=n=>page.waitForFunction(n=>document.querySelectorAll('#opHistory li').length===n,{},n)
+
+  const orbit=()=>page.$eval('.op-cube',e=>e.style.getPropertyValue('--orbit'))
+  async function drag(){
+    const box=await (await page.$('.op-cube')).boundingBox()
+    const x=box.x+box.width/2,y=box.y+box.height/2
+    const before=await orbit()
+    await page.mouse.click(x,y)
+    await page.mouse.down()
+    await page.mouse.move(x+50,y+12,{steps:5})
+    await page.mouse.up()
+    assert.notEqual(await orbit(),before)
+  }
 
   await watchKeys()
   await page.reload()
@@ -139,6 +150,8 @@ await run('GodsEye-Wired-Blind.html',async page=>{
 
   // 进出，并确认退出后空格只交给主计时器。
   await open()
+  const model=await page.$('.op-cube')
+  const initialAngle=await orbit()
   assert.equal(await data('view'),'cube')
   await page.keyboard.press('Escape')
   await page.waitForSelector('#opPage',{hidden:true})
@@ -183,13 +196,14 @@ await run('GodsEye-Wired-Blind.html',async page=>{
     assert.deepEqual(keys.map(k=>k[0]),['keydown','keyup','keydown','keyup'])
     assert(keys[2][1]-keys[1][1]<100,'连击间隔过长，无法检查防抖')
     assert.equal(await data('phase'),'running','连击不应停表')
-    await page.waitForSelector('#opQuestion svg',{visible:true})
+    await page.waitForSelector('#opQuestion .op-cube:not(.op-sample)',{visible:true})
     await check(mode+'-running')
     assert(await page.$eval('[data-op-view=icon]',e=>e.disabled))
-    const faces=await page.$$eval('#opQuestion .op-cube [data-face]',panels=>Object.fromEntries(panels.map(p=>
-      [p.dataset.face,Array.from(p.querySelectorAll('polygon[stroke]'),tile=>{
+    const faces=await page.$$eval('#opQuestion .op-cube [data-face]',panels=>Object.fromEntries(
+      panels.filter(p=>p.closest('.op-projections')||'UFR'.includes(p.dataset.face)).map(p=>
+      [p.dataset.face,Array.from(p.children,tile=>{
         const {x,y,width,height}=tile.getBoundingClientRect()
-        return {x:x+width/2,y:y+height/2,color:tile.getAttribute('fill')}
+        return {x:x+width/2,y:y+height/2,color:'#'+tile.style.backgroundColor.match(/[0-9]+/g).map(n=>Number(n).toString(16).padStart(2,'0')).join('')}
       })])))
     const {L,B,F,R,U}=faces
     assert.deepEqual([U[4].color,F[4].color,R[4].color],['#ffda32','#13a977','#ff851c'])
@@ -199,6 +213,8 @@ await run('GodsEye-Wired-Blind.html',async page=>{
     assert(F[0].x<F[2].x&&R[0].x<R[2].x&&U[0].x<U[2].x)
 
 
+    const stickers=()=>page.$eval('.op-solid',e=>e.innerHTML)
+    const question=await stickers()
     // 停表时长按产生的自动重复不能提交或再次起表，也不影响手输。
     await since(150)
     await page.keyboard.down('Space')
@@ -223,13 +239,14 @@ await run('GodsEye-Wired-Blind.html',async page=>{
     await verdict('wrong')
     assert.equal(await text('#opTime'),shown,'停表后时间不应变化')
     await historyCount(2)
-    const drawings=()=>page.$$eval('#opQuestion svg',list=>list.map(e=>e.outerHTML))
-    const cubes=await drawings()
-    assert.equal(cubes.length,2)
+    assert.equal(await page.$$eval('#opQuestion .op-cube',list=>list.length),1)
+    assert.equal(await stickers(),question,'答错后应保留原题')
     await setView('icon')
-    assert(await page.$('#opQuestion svg rect'))
+    assert.equal(await page.$$eval('#opFlat svg',list=>list.length),1)
+    assert(await page.$eval('.op-cube',e=>e.hidden))
     await setView('cube')
-    assert.deepEqual(await drawings(),cubes,'切换显示不应更改题面或错题结果')
+    assert(await page.$eval('.op-cube',(e,model)=>e===model,model),'始终使用同一个魔方')
+    assert.equal(await stickers(),question,'切换显示不应更改题面')
     await historyCount(2)
     const alg=await reference(),name=await text('#opName')
     await check(mode+'-wrong')
@@ -264,12 +281,9 @@ await run('GodsEye-Wired-Blind.html',async page=>{
     await verdict('wrong','confirm')
     if(mode==='PLL'){
       await setView('icon')
-      const white=await page.$$eval('#opQuestion rect[fill="#f6f7fa"]',all=>all.map(e=>{
-        const s=getComputedStyle(e)
-        return s.stroke!=='none'&&parseFloat(s.strokeWidth)>0
-      }))
-      assert(white.length&&white.every(Boolean),'白色格需要描边')
-      await check('PLL-white')
+      assert.equal(await page.$$eval('#opFlat rect[fill="#ffda32"]',all=>all.length),9,'答错后图标仍显示原题的全黄顶面')
+      assert.equal(await page.$$eval('#opFlat svg',all=>all.length),1)
+      await check('PLL-icon')
       await setView('cube')
     }
     await page.click('#opConfirm')
@@ -281,7 +295,7 @@ await run('GodsEye-Wired-Blind.html',async page=>{
     assert.equal((await rows(mode)).length,total)
     await historyCount(total)
 
-    // 窄屏改用触控区，横向不溢出。
+    // 窄屏横向不溢出。
     for(const width of [390,320]){
       await page.setViewport({width,height:780})
       await check(mode+'-mobile-'+width,width===390)
@@ -301,19 +315,28 @@ await run('GodsEye-Wired-Blind.html',async page=>{
     }
     await page.setViewport({width:390,height:780})
     await page.$eval('#opPad',e=>e.scrollIntoView({block:'center'}))
-    const box=await (await page.$('#opPad')).boundingBox()
-    await page.mouse.move(box.x+box.width/2,box.y+box.height/2)
-    await page.mouse.down()
-    await page.waitForFunction(()=>document.querySelector('#opPage').dataset.armed==='true')
-    await page.mouse.up()
-    await phase('running')
+    await page.click('#opTime')
+    await drag()
+    assert.equal(await data('armed'),'false')
+    assert.equal(await data('phase'),'ready')
+    const angle=await orbit()
+    await start()
+    assert.equal(await orbit(),angle,'起表保留视角')
     await check(mode+'-mobile-running')
-    const began=await page.evaluate(()=>performance.now())
-    await page.waitForFunction(t=>performance.now()-t>150,{},began)
-    await page.mouse.down()
+    await since(150)
+    await page.click('#opTime')
+    await drag()
+    assert.equal(await data('phase'),'running','单击和拖动均不能停表')
+    const key=mode==='OLL'?'g':'Escape'
+    await page.keyboard.down(key)
     await phase('input')
-    await page.mouse.up()
+    await page.keyboard.down(key)
+    await page.keyboard.up(key)
+    assert.equal(await data('phase'),'input')
+    assert.equal(await page.$eval('#opAlg',e=>e.value),'','任意停表键的重复事件都应被拦截')
     await check(mode+'-mobile-input')
+    await page.click('#opResetView')
+    assert.equal(await orbit(),initialAngle)
     // 放弃本题不留成绩。
     await page.click('#opAbandon')
     await phase('confirm')

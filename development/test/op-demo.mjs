@@ -50,7 +50,7 @@ await run('dist/GodsEYE-OP.html',async page=>{
     await page.waitForSelector('#opPage[data-armed=true]',{timeout:3000})
     await page.keyboard.up('Space')
     await phase('running')
-    await page.waitForSelector('#opQuestion svg')
+    await page.waitForSelector('#opQuestion .op-cube:not(.op-sample)',{visible:true})
     await new Promise(ok=>setTimeout(ok,410))
     if(alg){
       for(const m of fixedMoves(alg)){
@@ -60,7 +60,7 @@ await run('dist/GodsEYE-OP.html',async page=>{
     }
     if(unplug){await drop();assert.equal(await op('phase'),'running','断线不应中断计时')}
     await new Promise(ok=>setTimeout(ok,500))
-    await page.keyboard.press('Space',{delay:50})
+    await page.keyboard.press(mode==='OLL'?'Enter':'ArrowRight',{delay:50})
     if(unplug){await phase('offline');await connect()}
 
     const expected=alg?'correct':'wrong',label=[mode,alg?'正确公式':'未转动',unplug?'断线重连':''].join(' ').trim()

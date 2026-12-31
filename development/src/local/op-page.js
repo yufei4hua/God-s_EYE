@@ -19,10 +19,10 @@ const markup=`
 </header>
 <div class="op-main">
   <section class="op-stage" aria-label="练习区">
-    <div id="opPad" role="button" aria-label="按下后松开起表，再次按下停表">
+    <div id="opPad" role="group" aria-label="松开空格起表，任意键停表">
       <div class="op-state"><strong id="opStatus" role="status"></strong><p id="opHint"></p>
         <progress id="opProgress" max="14" value="0" aria-label="已看清的末层色块"></progress></div>
-      <div id="opQuestion"></div>
+      <div id="opQuestion"><figure id="opFlat" hidden></figure></div>
       <div id="opTime" role="timer"></div>
       <div class="op-result"><span id="opLast"></span><b id="opVerdict" role="status"></b><span id="opName"></span></div>
       <div id="opTiming" class="note"></div>
@@ -67,6 +67,7 @@ const markup=`
           <button type="button" data-op-view="icon">图标</button>
         </div>
       </div>
+      <div id="opAngle" class="op-card-head"><span class="note">拖动魔方调整视角</span><button type="button" class="link" id="opResetView">复位视角</button></div>
       <label class="check-field"><input type="checkbox" id="opRandom">随机角度</label>
       <label class="check-field"><input type="checkbox" id="opStrict">严格 AUF<small id="opStrictNote"></small></label>
     </section>
@@ -94,12 +95,13 @@ export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailab
   document.body.append(page)
   icons(page)
 
-  let active=false,frame,ticker,rows=[],lastRow=null,warned=false,held=false
+  let active=false,frame,ticker,rows=[],lastRow=null,warned=false,held=null
   let shownQuestion,shownRows,shownPhase
   const session=new OpSession({makeQuestion,allowed,judge,play,Scanner:OpScanner,
     solve:clip=>processor.solveOp(clip),
     connected:()=>!!visionAvailable&&!!camera.connected,changed:()=>{if(active)render()},finished:save})
   const saved=history.get('settings')||{}
+  let cameraAngle=saved.angle
   let view=saved.view==='icon'?'icon':'cube'
   if(saved.mode==='PLL')session.mode='PLL'
   session.source=visionAvailable&&saved.source!=='manual'?'camera':'manual'
@@ -111,7 +113,7 @@ export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailab
   const remember=()=>{
     const {mode,randomAngle,strictAUF}=session
     // 缺少内核时只能手输，不覆盖用户原来选择的相机判定。
-    stored(history.set('settings',{mode,view,randomAngle,strictAUF,centered:camera.opCentered,source:visionAvailable?session.source:saved.source}))
+    stored(history.set('settings',{mode,view,angle:cameraAngle,randomAngle,strictAUF,centered:camera.opCentered,source:visionAvailable?session.source:saved.source}))
   }
   function stored(ok){
     if(ok||warned)return
@@ -130,7 +132,7 @@ export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailab
   }
 
   const need=mode=>mode==='PLL'?'前两层需已复原，且顶面全黄。':'前两层需已复原，顶层可以是任意状态。'
-  const hold=()=>view==='cube'?'黄顶绿前，左侧是左面投影，上方是背面投影。':'黄顶绿前拿好，题图下方为前面。'
+  const hold=()=>view==='cube'?'黄顶绿前，拖动只改变观察视角。':'黄顶绿前拿好，题图下方为前面。'
   const picture=(state,mode=session.mode)=>formulaIcon({id:'op',name:mode,family:mode},'',false,state)
   function hint(){
     const {phase,mode}=session,manual=session.source==='manual'
@@ -142,40 +144,32 @@ export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailab
     if(phase==='offline')return session.attempt?'重新连接后继续扫描本题的结果，请不要拧动魔方。':
       '连接后先扫描魔方当前状态。没有相机时可以改用手输手序。'
     if(phase==='confirm')return need(mode)+'不必完全复原。准备好后，每题接着上一题的状态做。'
-    if(phase==='running')return '做完按空格或轻触此处停表'
+    if(phase==='running')return '做完按任意键停表'
     if(phase==='input')return '判定前不会显示参考手法。'
     if(phase==='ready')return session.armed!=null?'松开后显示新题':manual?
-      hold()+'按下空格或轻触此处，松开起表':
-      '按下空格或轻触此处，松开起表。扫描后如拧动过魔方，请先点“重新扫描”。'
+      hold()+'按下空格，松开起表':
+      '按下空格，松开起表。扫描后如拧动过魔方，请先点“重新扫描”。'
     return ''
   }
+  const cube=opCube($('opQuestion'),cameraAngle,angle=>{cameraAngle=angle;remember()})
+  $('opResetView').onclick=cube.reset
   function paintQuestion(){
-    const {attempt,last}=session
-    const source=attempt||last,question=source?.question
-    const end=last&&!last.correct&&!last.uncertain?last.virtualEnd:null
-    const key=question?[view,question.state,end,question.mode].join('/'):'cover/'+view+'/'+session.mode
+    const question=(session.attempt||session.last)?.question
+    const key=[view,session.mode,question?.state].join('/')
     if(key===shownQuestion)return
     shownQuestion=key
-    if(!question){
-      // 起表前用固定复原态说明持方，不读取预先抽好的题目。
-      if(view==='cube'){
-        const demo=opCube(solvedState)
-        demo.classList.add('op-sample')
-        demo.setAttribute('aria-label','复原态示例，黄顶绿前，右面为橙色')
-        return $('opQuestion').replaceChildren(demo)
-      }
-      const cover=el('div','op-cover')
-      for(let i=0;i<9;i++)cover.append(el('span','',i===4?session.mode:''))
-      return $('opQuestion').replaceChildren(cover)
+    const flat=$('opFlat')
+    flat.hidden=view!=='icon'
+    cube.root.hidden=$('opAngle').hidden=view!=='cube'
+    if(view==='cube'){
+      flat.replaceChildren()
+      return cube.show(question?.state??solvedState,!question)
     }
-    const figure=(state,label)=>{
-      const box=el('figure')
-      box.append(view==='cube'?opCube(state):picture(state,question.mode))
-      if(label)box.append(el('figcaption','',label))
-      return box
-    }
-    $('opQuestion').replaceChildren(figure(question.state,end?'上一题题面':''))
-    if(end)$('opQuestion').append(figure(end,'你执行后的结果'))
+    cube.cancel()
+    if(question)return flat.replaceChildren(picture(question.state,question.mode))
+    const cover=el('div','op-cover')
+    for(let i=0;i<9;i++)cover.append(el('span','',i===4?session.mode:''))
+    flat.replaceChildren(cover)
   }
   function paintHistory(){
     if(shownRows===rows)return
@@ -308,7 +302,7 @@ export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailab
 
   function open(){
     if(active||!canOpen())return
-    active=true;held=false
+    active=true;held=null
     page.hidden=false
     page.scrollTop=0
     rows=history.read(session.mode);shownRows=shownQuestion=shownPhase=null;lastRow=null
@@ -326,6 +320,7 @@ export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailab
   function close(){
     if(!active)return
     active=false
+    cube.cancel()
     clearInterval(ticker)
     cancelAnimationFrame(frame);frame=null
     // 未判定的题直接丢弃，不写入任何记录。
@@ -385,17 +380,6 @@ export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailab
   }
   $('opAlg').oninput=()=>{$('opEntryError').textContent=''}
 
-  const pad=$('opPad')
-  pad.onpointerdown=e=>{
-    if(e.button!==0||!e.isPrimary)return
-    if(session.down(e.pointerId,e.timeStamp)){
-      e.preventDefault()
-      pad.setPointerCapture(e.pointerId)
-    }
-  }
-  pad.onpointerup=e=>session.up(e.pointerId,e.timeStamp)
-  pad.onpointercancel=e=>{if(session.armed===e.pointerId)session.release()}
-  pad.oncontextmenu=e=>e.preventDefault()
   // 鼠标点过的控件不保留焦点，空格继续用于计时。
   page.addEventListener('click',e=>{
     if(e.detail&&e.target.closest('button,summary,input[type=checkbox]'))document.activeElement?.blur()
@@ -405,34 +389,36 @@ export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailab
   const typing=e=>!!e.target.closest?.('input:not([type=checkbox]),textarea,select')
   const onControl=e=>!!e.target.closest?.('button,summary,input[type=checkbox]')&&e.target.matches(':focus-visible')
   window.addEventListener('keydown',e=>{
-    // 停表后焦点会移到手输框，这次按键松开前的自动重复不能变成输入。
-    if(active&&held&&e.code==='Space'){
-      if(e.repeat){e.preventDefault();e.stopImmediatePropagation();return}
-      held=false
-    }
     if(blocked()||e.isComposing)return
-    const {phase}=session
-    if(e.code==='Escape'){
+    const code=e.code||e.key
+    // 停表优先于 Esc、方向键和控件快捷键。按住停表键时不要在手序框里输入重复字符。
+    if(session.phase==='running'||(e.repeat&&held===code)){
+      e.preventDefault();e.stopImmediatePropagation()
+      if(!e.repeat){
+        held=code
+        session.down(code,e.timeStamp)
+      }
+      return
+    }
+    if(code==='Escape'){
       e.preventDefault();e.stopImmediatePropagation()
       if(!e.repeat&&!session.escape())close()
       return
     }
-    if(e.code!=='Space')return
-    if(phase!=='running'&&(typing(e)||onControl(e)||e.ctrlKey||e.altKey||e.metaKey))return
+    if(code!=='Space'||typing(e)||onControl(e)||e.ctrlKey||e.altKey||e.metaKey)return
     e.preventDefault();e.stopImmediatePropagation()
-    if(!e.repeat)held=session.down('Space',e.timeStamp)
+    if(!e.repeat)session.down('Space',e.timeStamp)
   },true)
   window.addEventListener('keyup',e=>{
-    if(e.code!=='Space')return
-    held=false
-    if(!active)return
+    if(held===(e.code||e.key))held=null
+    if(!active||e.code!=='Space')return
     if(session.armed==='Space'){
       e.preventDefault();e.stopImmediatePropagation()
       if(blocked())session.release()
       else session.up('Space',e.timeStamp)
     }
   },true)
-  window.addEventListener('blur',()=>{held=false;session.release()})
+  window.addEventListener('blur',()=>{held=null;cube.cancel();session.release()})
   document.addEventListener('visibilitychange',()=>{if(document.hidden)session.release()})
 
   return {
