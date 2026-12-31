@@ -9,11 +9,12 @@ function svg(name,attrs){
   for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v)
   return node
 }
-export function formulaIcon(item,alg='',arrows=true){
+// 传入 state 时直接绘制该局面，不再由公式推导。
+export function formulaIcon(item,alg='',arrows=true,state=''){
   const oll=item.family==='OLL',show=arrows&&!oll
-  const key=[item.id,alg,show].join('/')
+  const key=[item.id,alg,show,state,oll].join('/')
   if(cache.has(key))return cache.get(key).cloneNode(true)
-  const state=diagramState(item.name,alg)
+  state||=diagramState(item.name,alg)
   const root=svg('svg',{viewBox:'0 0 120 120','aria-hidden':true})
   function rect(x,y,width,height,face){
     root.append(svg('rect',{x,y,width,height,rx:3.6,fill:oll&&face!=='U'?'#e4e9f1':colors[face]}))

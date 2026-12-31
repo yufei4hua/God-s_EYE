@@ -2,7 +2,7 @@ import {plusTwo,scoreMs,hasStopPenalty} from '../core/score.js'
 import {overrideFor,captureTailMs,motionTailMs} from '../adapters/puzzles/333/vision/stop-rule.js'
 import {reviewDock} from './review-dock.js'
 import {videoHealth} from '../capture/video-health.js'
-import {classic,installed,puzzleOf,puzzleId,targetOf,decoderFor,visual,samePractice} from '../core/projects.js'
+import {classic,installed,puzzleOf,puzzleId,targetOf,decoderFor,visual,samePractice,hasClassic} from '../core/projects.js'
 import {Gan} from '../adapters/puzzles/333/smart/gan.js'
 import {clock,Timer,trimmed} from '../station/timing.js'
 import {digits,trend} from '../station/art.js'
@@ -27,6 +27,7 @@ import {blindSetup} from '../adapters/puzzles/333/blind/bld-setup.js'
 import {defaultScheme,validScheme,codeTitle,sticker,labelAt,planName} from '../adapters/puzzles/333/blind/bld-cube.js'
 import {example} from '../adapters/puzzles/333/blind/bld-examples.js'
 import {finishBlind} from '../adapters/puzzles/333/blind/bld-finish.js'
+import {mountOp} from './op-page.js'
 async function station(){
   modal.bind();reviewWindow.bind();icons()
   const store=await new Ledger().open().catch(()=>new SessionLedger())
@@ -57,6 +58,9 @@ async function station(){
   const channel=!store.temporary&&typeof BroadcastChannel==='function'?new BroadcastChannel('GodsEYE.modular.v1.changes'):null
   let detail,inspection,tracking,verified
   let trackEnabled=!!store.cfg.trackScramble,trackingSince=0
+  // OP 练习器独占相机预览和键盘，不改动主计时的打乱、跟踪偏好和成绩。
+  let op,opActive=false,opSince=0,opClosed=-Infinity,opDeferred=false
+  const opVision=()=>opActive&&hasClassic()
   const gan=new Gan(()=>{if(mode==='smart')smartStatus()})
   const liveVision=()=>classic(currentGroup)&&visual(currentGroup)
   function showEngine(){
@@ -77,6 +81,13 @@ async function station(){
     preference:()=>store.cfg.provider,
     status:meta=>{reporting=meta;showEngine()},
     points:data=>{
+      if(opActive){
+        if(!opVision()||data.live||data.session!==camera.serial||!camera.connected)return
+        camera.showPoints(data)
+        // 相机检测期间不返回格色概率，跳过这些帧。其余空网格仍交给页面判断遮挡。
+        if(data.stamp>=opSince&&!camera.test?.measuring)op?.points({grid:data.grid,stamp:data.stamp})
+        return
+      }
       if(!liveVision())return
       camera.showPoints(data)
       const time=performance.now()/1000
@@ -103,6 +114,7 @@ async function station(){
     if(!camera.connected)stopCheck()
     else syncTracking()
     if(timer.phase==='idle')hint()
+    if(opActive)op?.cameraChanged()
   },cameraSide=>store.configure({cameraSide}))
   function showCheck(report){
     const box=$('verification')
@@ -116,18 +128,19 @@ async function station(){
   }
   function stopCheck(){
     tracking=inspection=null
-    camera.checking=false
+    camera.checking=opVision()
     showCheck(null)
   }
   // 跟踪偏好独立于本把的观察核验。录像收尾和本把解算完成后再启动下一组。
   function syncTracking(){
     const button=$('track')
     button.setAttribute('aria-pressed',String(trackEnabled))
-    const ready=trackEnabled&&target&&camera.connected&&liveVision()&&timer.phase==='idle'&&
+    const ready=!opActive&&trackEnabled&&target&&camera.connected&&liveVision()&&timer.phase==='idle'&&
       !camera.recording&&!saving.size&&!inFlight.has(lastId)
     button.title=!trackEnabled?'开启连续跟踪':ready?'关闭连续跟踪':'已开启，空闲时自动跟踪下一组'
     if(!ready){
       if(tracking)stopCheck()
+      if(opActive)camera.checking=opVision()
       return
     }
     if(tracking)return
@@ -269,6 +282,7 @@ async function station(){
   async function changed(id,notify=true){
     if(notify)channel?.postMessage(id)
     await refresh()
+    if(opActive&&detail.targetId===id)opDeferred=true
     if(detail.targetId===id&&reviewWindow.active&&detail.canOpen())await detail.show(id)
   }
   const savingMedia=new Set()
@@ -394,7 +408,7 @@ async function station(){
   }
   const formulas=formulaDashboard()
   detail=new Details({store,refresh,formulas,progress,processor,getHistory,retry:(r,blob,o)=>run(r,blob,false,o,true),
-    cancel:id=>processor.cancel(id),skip,inFlight,canOpen:()=>timer.phase==='idle'&&!timer.armed})
+    cancel:id=>processor.cancel(id),skip,inFlight,canOpen:()=>timer.phase==='idle'&&!timer.armed&&!opActive})
   async function importMovie({file,target,estimated,start,duration,options,groupId}){
     if(groupId!==currentGroup.id||puzzleId(target)!==puzzleId(currentGroup))
       throw Error('练习分组已变化，请重新导入')
@@ -530,7 +544,7 @@ async function station(){
     document.body.classList.toggle('armed',timer.armed)
     if(timer.phase!=='inspection')document.body.classList.remove('ending')
     for(const b of document.querySelectorAll('.bar button,.scramble button,.ledger button,.smart-bar button,#preview,#engineStatus,#trend'))b.disabled=!idle
-    $('reviewDialog').inert=$('reviewGrip').inert=!idle
+    $('reviewDialog').inert=$('reviewGrip').inert=!idle||opActive
     if(!idle&&reviewDock.open){
       detail.cleanup?.pause?.()
       $('reviewDialog').querySelector('video')?.pause()
@@ -617,7 +631,7 @@ async function station(){
         commit.done=true;finishCapture=null
         const recording=smart?null:camera.stop()
         saveAttempt(payload,smart,recording).catch(e=>{if(recording?.live)processor.cancelLive(recording.live);toast('保存本把失败 · '+e.message)})
-          .finally(()=>{saving.delete(pending);saved();syncTracking()})
+          .finally(()=>{saving.delete(pending);saved();syncTracking();syncOp()})
       }
       if(camera.recording){
         finishCapture=commit
@@ -636,7 +650,7 @@ async function station(){
   }
   let pressed=null
   function down(input,t=performance.now()){
-    if(pressed!=null||switching||modal.blocking||analysis.visible||exporting.active)return
+    if(pressed!=null||opActive||switching||modal.blocking||analysis.visible||exporting.active)return
     if(!timer.down(t,input==='Space'&&needsHold()?holdMs:0))return
     if(timer.armed)pressed=input
     display()
@@ -655,7 +669,8 @@ async function station(){
     timer.down(e.timeStamp);display()
   },true)
   window.addEventListener('keydown',e=>{
-    if(e.defaultPrevented||e.isComposing)return
+    // 关闭 OP 的那次按键不能再传给主计时器。
+    if(opActive||e.timeStamp<=opClosed||e.defaultPrevented||e.isComposing)return
     if(e.code==='Escape'&&!modal.blocking){
       if(exporting.active){e.preventDefault();exporting.close();return}
       if(analysis.visible){e.preventDefault();analysis.show(false);return}
@@ -692,6 +707,41 @@ async function station(){
     filter:applyFilter,back:()=>analysis.show(false),
     openReview:id=>detail.show(id).catch(e=>toast(e.message))
   })
+  // 普通版在相机类三阶分组提供入口，OP 专用版不限分组。停表收尾仍在录像时先等入库，避免截断本把。
+  const opEntry=()=>!!globalThis.GE_BUILD?.opTrainer||classic(currentGroup)&&mode!=='smart'
+  const opIdle=()=>opEntry()&&timer.phase==='idle'&&!timer.armed&&pressed==null&&
+    !switching&&!saving.size&&!camera.recording&&!exporting.active&&!analysis.visible
+  function syncOp(){
+    $('opOpen').hidden=!opEntry()
+    $('opOpen').disabled=switching||timer.phase!=='idle'||timer.armed||!!saving.size
+  }
+  function setOp(value){
+    if(value===opActive)return
+    opActive=value
+    camera.inOp=value
+    for(const node of document.querySelectorAll('.bar,#groupStrip,main'))
+      node.inert=value&&!node.contains($('opPage'))
+    if(value){
+      opSince=performance.now()/1000
+      detail.cleanup?.pause?.()
+      $('reviewDialog').querySelector('video')?.pause()
+    }else{
+      opClosed=performance.now()
+      // 智能分组不使用相机，也没有相机按钮，退出时释放 OP 中连接的设备。
+      if(mode==='smart'&&camera.stream)camera.disconnect()
+    }
+    camera.enableVision(liveVision()||opVision())
+    stopCheck()
+    if(opVision())processor.load(store.cfg.model).catch(e=>toast('本机识别不可用 · '+e.message))
+    display()
+    if(value)return
+    paint()
+    const reopen=opDeferred||detail.targetId!==detail.id
+    opDeferred=false
+    if(reopen&&reviewWindow.active&&detail.targetId)detail.show(detail.targetId).catch(e=>toast(e.message))
+  }
+  op=mountOp({camera,processor,canOpen:()=>!opActive&&!modal.blocking&&opIdle(),onActive:setOp,
+    connect:cameraPanel,visionAvailable:hasClassic()})
   reviewDock.bind(()=>{
     if(reviewDock.open)return reviewWindow.close()
     const group=records.filter(r=>groupKey(r)===currentGroup.id)
@@ -734,7 +784,7 @@ async function station(){
     if(modal.blocking)return
     e.preventDefault()
     const file=e.dataTransfer.files[0]
-    if(file&&timer.phase==='idle'&&!switching)importPanel(target,{...store.cfg,group:currentGroup,mode},importMovie,file)
+    if(file&&!opActive&&timer.phase==='idle'&&!switching)importPanel(target,{...store.cfg,group:currentGroup,mode},importMovie,file)
   })
   // 窄屏把同一个分组选择器移到计时器上方，避免每次切组都要滚动。
   const compact=matchMedia('(max-width:800px)')
@@ -746,6 +796,7 @@ async function station(){
   placeGroups()
   function lockGroups(){
     groupPicker.disabled=$('newGroup').disabled=switching||timer.phase!=='idle'||timer.armed
+    syncOp()
   }
   function renderGroups(){
     groupPicker.replaceChildren()
@@ -778,7 +829,7 @@ async function station(){
     const isBlind=mode==='blind',puzzle=puzzleOf(currentGroup)
     document.body.dataset.puzzle=puzzle.id
     document.body.dataset.practice=mode
-    camera.enableVision(liveVision())
+    camera.enableVision(liveVision()||opVision())
     $('track').hidden=!camera.connected||!liveVision()
     showEngine()
     if(!target||puzzleId(target)!==puzzle.id)nextTarget()
@@ -897,6 +948,8 @@ async function station(){
   await recover()
   await refresh()
   bindPractice()
+  // OP 专用版直接进入练习，不改动已保存的分组。
+  if(globalThis.GE_BUILD?.opTrainer)$('opOpen').click()
 }
 station().catch(e=>{
   console.error(e)

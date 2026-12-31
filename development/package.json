@@ -5,6 +5,7 @@
   "scripts": {
     "build": "node tools/build.mjs community",
     "build:full": "node tools/build.mjs full",
+    "build:op": "node tools/build.mjs full --runtime --op",
     "assets": "node tools/import-assets.mjs",
     "catalog": "node tools/catalog.mjs",
     "test": "npm run catalog && node --test test/*.test.mjs && node tools/test-core.mjs && node test/relative.mjs && node test/export.mjs",

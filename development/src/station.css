@@ -406,3 +406,119 @@ body:has(#analytics:not([hidden]) #phaseStats:not([hidden])) .phase-panel :is(g[
   .formula-method .formula-word{font-size:14px}
   .formula-method small{font-size:12px}
 }
+
+/* OP 练习页。覆盖主站，低于相机弹窗和提示条。 */
+#opPage{position:fixed;inset:0;z-index:40;background:var(--paper);overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;outline:0}
+.op-bar{display:flex;align-items:center;gap:20px;min-height:72px;flex:none;padding:10px clamp(16px,2.4vw,42px);border-bottom:1px solid var(--line)}
+.op-bar h2{font-size:18px}
+.op-bar .link{font-size:14px}
+.op-source{margin-left:auto}
+.op-main{flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr) clamp(290px,25vw,370px)}
+.op-stage{display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:14px;padding:18px clamp(16px,4vw,70px) 26px;min-width:0;min-height:0;overflow:auto}
+.op-stage>*{flex-shrink:0}
+#opPad{width:100%;max-width:820px;flex:1 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(8px,1.8vh,20px);
+  text-align:center;user-select:none;-webkit-user-select:none;touch-action:manipulation;border-radius:18px;padding:14px}
+#opPage:is([data-phase=ready],[data-phase=running]) #opPad{cursor:pointer}
+.op-state{min-height:76px}
+#opStatus{font-size:20px;font-weight:600}
+#opHint{font-size:14px;color:var(--muted);margin-top:4px;text-wrap:balance}
+[data-phase=running] #opStatus{color:var(--blue)}
+[data-phase=blocked] #opStatus{color:var(--orange)}
+#opQuestion{display:flex;justify-content:center;align-items:center;gap:clamp(14px,3vw,44px);height:clamp(170px,38vh,390px);width:100%}
+/* 出结果后题面让位给判定和参考手法。 */
+#opPage:not([data-verdict=""]) #opQuestion{height:clamp(150px,27vh,300px)}
+#opPage:not([data-verdict=""]) #opTime{font-size:clamp(48px,8.5vh,92px)}
+#opQuestion figure{margin:0;height:100%;aspect-ratio:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px}
+#opQuestion svg{flex:1;min-height:0;width:100%}
+/* formula-icon 的白色贴纸与页面底色接近，需要描边。 */
+#opQuestion rect[fill="#f6f7fa"]{stroke:#8fa1ba;stroke-width:1.2}
+#opQuestion figcaption{font-size:13px;color:var(--muted)}
+.op-cover{height:78%;aspect-ratio:1;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);gap:2.4%;color:#7d8ea8;font-size:clamp(20px,2.2vw,28px);font-weight:600;letter-spacing:.03em}
+.op-cover span{display:grid;place-items:center;border-radius:9%;background:#f3f6fa;box-shadow:inset 0 0 0 1px #e3e9f2}
+.op-cover span:nth-child(5){background:#e9eff8}
+[data-armed=true] .op-cover{color:var(--mint)}
+[data-armed=true] .op-cover span{background:#effaf6;box-shadow:inset 0 0 0 1px #cdeadf}
+#opTime{font:600 clamp(54px,11vh,116px)/1 var(--data);letter-spacing:-.06em}
+#opPage:is([data-phase=offline],[data-phase=before],[data-phase=confirm],[data-phase=ready],[data-phase=blocked])[data-verdict=""][data-armed=false] #opTime{color:#b3bfd1}
+[data-armed=true] #opTime{color:var(--mint)}
+:is([data-phase=after],[data-phase=input]) #opTime{color:var(--blue)}
+.op-result{display:flex;align-items:center;justify-content:center;gap:12px;min-height:32px;font-size:16px}
+#opLast{font-size:14px;color:var(--muted)}
+#opVerdict:not(:empty){font-size:15px;padding:3px 13px;border-radius:8px;color:#00644f;background:#e2f8f0}
+[data-verdict=wrong] #opVerdict:not(:empty){color:#9d351d;background:#ffede6}
+#opProgress{appearance:none;-webkit-appearance:none;display:block;border:0;width:min(280px,70vw);height:6px;margin:11px auto 0;border-radius:6px;overflow:hidden;background:#e6ecf5}
+#opProgress::-webkit-progress-bar{background:#e6ecf5}
+#opProgress::-webkit-progress-value{background:var(--blue);border-radius:6px;transition:width .2s}
+#opProgress::-moz-progress-bar{background:var(--blue)}
+#opGuide{list-style:none;margin:0;padding:13px 0;width:100%;max-width:820px;display:grid;grid-template-columns:.8fr 1.2fr 1.1fr;background:var(--cloud);border-radius:12px;font-size:13px;line-height:1.6;color:var(--muted)}
+#opGuide li{padding:0 18px}
+#opGuide li+li{border-left:1px solid var(--line)}
+#opGuide b{display:block;color:var(--ink);font-weight:600}
+#opPage:is([data-phase=before],[data-phase=after]) [data-step=scan] b,#opPage[data-phase=ready] [data-step=solve] b{color:var(--blue)}
+.op-actions,#opAfter{display:flex;align-items:center;justify-content:center;gap:8px 16px;flex-wrap:wrap}
+.op-actions:not(:has(>:not([hidden]))){display:none}
+#opEntry{width:min(560px,100%)}
+#opEntry label{font-size:14px;color:var(--muted)}
+.op-entry-row{display:flex;gap:10px;margin-top:6px}
+.op-entry-row input{flex:1;min-width:0;border:1px solid #bbc9db;border-radius:10px;padding:10px 12px;font:16px/1.4 var(--data)}
+.op-entry-row button{padding-inline:22px}
+#opEntryError{font-size:13px;color:var(--orange);min-height:22px;margin-top:5px}
+#opReference{font-size:13px;color:var(--muted)}
+#opReference summary{padding:5px 0;font-weight:500}
+#opReference[open]{flex-basis:100%;text-align:center}
+#opReference summary:hover{color:var(--blue)}
+#opReferenceAlg{display:block;font:600 17px/1.6 var(--data);color:#203758;overflow-wrap:anywhere}
+.op-side{background:#f7f9fc;border-left:1px solid var(--line);padding:20px clamp(16px,1.6vw,26px);overflow:auto;min-height:0;display:flex;flex-direction:column;gap:20px}
+.op-card-head{display:flex;align-items:center;justify-content:space-between;min-height:32px}
+.op-card-head h3{font-size:15px}
+.op-screen{position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#111b2a;margin-top:6px}
+.op-screen video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#opFrame{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#opFrame[hidden]{display:none}
+#opFrame rect{fill:none;stroke:#79f7cc;stroke-width:1px;vector-effect:non-scaling-stroke}
+#opCameraCard .check-field{margin-top:10px;font-size:14px}
+#opCameraCard .check-field:has(:disabled){color:var(--muted);cursor:default}
+#opCameraCard .check-field input{margin:0}
+#opFramingHint{margin:6px 0 0}
+#opNoVideo{position:absolute;inset:0;display:grid;place-items:center;color:#a9b7cc;font-size:14px}
+.op-options{display:flex;flex-direction:column;gap:9px;font-size:14px}
+.op-options input{margin:0}
+.op-options small{margin-left:auto}
+.op-options label:has(:disabled){color:var(--muted);cursor:default}
+#opStats{display:grid;grid-template-columns:repeat(4,1fr);background:white;border:1px solid var(--line);border-radius:12px;padding:12px 4px;margin-bottom:14px;text-align:center}
+#opStats span{display:block;font-size:12px;color:var(--muted);white-space:nowrap}
+#opStats b{display:block;font-size:17px;font-weight:600;margin-top:4px}
+#opHistory{list-style:none;margin:4px 0 0;padding:0}
+#opHistory li{display:grid;grid-template-columns:34px minmax(0,1fr) auto 34px;gap:10px;align-items:center;min-height:46px;border-bottom:1px solid #e8edf3;font-size:14px}
+#opHistory svg{width:34px;height:34px}
+#opHistory span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;grid-column:2}
+#opHistory small{color:var(--mint);text-align:right}
+#opHistory .wrong :is(b,small){color:#ab3908}
+#opPage[data-phase=running] :is(.op-side,.op-bar .mode){opacity:.28}
+@media(max-width:800px){
+  .op-bar{flex-wrap:wrap;gap:8px 14px;min-height:0}
+  .op-main{display:block;flex:none}
+  .op-stage{min-height:calc(100dvh - 104px);padding:10px 12px 18px;gap:10px;overflow:visible}
+  #opGuide{grid-template-columns:1fr;gap:8px;padding:12px 14px}
+  #opGuide li{display:grid;grid-template-columns:32px 1fr;gap:8px;padding:0}
+  #opGuide li+li{border:0}
+  #opPad{padding:6px}
+  #opQuestion{height:min(38dvh,62vw)}
+  #opPage:not([data-verdict=""]) #opQuestion{height:min(30dvh,43vw)}
+  #opTime{font-size:clamp(50px,17vw,92px)}
+  .op-side{border-left:0;border-top:1px solid var(--line);overflow:visible}
+  .op-screen{max-width:420px;margin-inline:auto}
+}
+@media(max-width:440px){
+  .op-bar h2{margin-left:auto}
+  .op-bar .mode button{padding:5px 10px;font-size:13px}
+}
+@media(max-height:680px) and (min-width:801px){
+  .op-bar{min-height:58px}
+  .op-stage{padding-block:8px 12px;gap:8px}
+  .op-state{min-height:66px}
+  #opStatus{font-size:17px}
+  #opQuestion{height:34vh}
+  #opPage:not([data-verdict=""]) .op-stage{gap:4px}
+  #opGuide{padding:9px 0}
+}

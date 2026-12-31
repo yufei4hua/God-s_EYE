@@ -586,6 +586,9 @@ dialog .review-mark{display:inline-block;color:#975819;font:500 12px var(--ui)}
 }
 
 /*blindStyle*/
+/* OP 入口与打乱操作同排，窄屏随该行换行，不占用顶栏。 */
+.algorithm #opOpen{margin-left:auto;padding:5px 12px;border-radius:8px;background:var(--wash);color:var(--blue);font-weight:600;white-space:nowrap}
+#opOpen:not(:disabled):hover{background:#dce6ff}
 </style></head><body><header class="bar">
   <div class="brand"><img src="logo.png" width="378" height="446" alt=""><span>God’s Eye</span></div>
   <span id="trainingMode" aria-label="训练模式" aria-live="polite"></span>
@@ -645,6 +648,7 @@ dialog .review-mark{display:inline-block;color:#975819;font:500 12px var(--ui)}
           <button id="paste" class="link"><i data-icon="pen"></i>输入</button>
           <button id="next" class="link"><i data-icon="refresh"></i>换一组</button>
           <button id="track" class="link" hidden aria-pressed="false">跟踪打乱</button>
+          <button type="button" id="opOpen" class="link" title="单独练习 OLL 和 PLL" hidden><i data-icon="cube"></i>OP 练习</button>
         </div>
         <div id="formula" aria-live="polite">正在生成打乱…</div>
       </div>

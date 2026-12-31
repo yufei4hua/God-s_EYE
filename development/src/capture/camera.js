@@ -29,6 +29,9 @@ export class Camera {
   get connected(){return this.stream?.getVideoTracks().some(t=>t.readyState==='live')&&this.video.readyState>=2}
   get options(){return {model:this.config().model,locator:this.config().locator||'auto',roi:this.crop?{...this.crop}:null,
     cameraSide:position(this.config().cameraSide)}}
+  // OP 页面的取景。手动固定优先，返回 null 时自动追踪。不写入 crop，相机窗口和普通计时不受影响。
+  get opRoi(){return this.crop||(this.opCentered?{x:.5,y:.5,size:.9}:null)}
+  get centered(){return !!this.inOp&&!!this.opCentered&&!this.crop&&!this.full}
   enableVision(enabled){
     if(this.visual===enabled)return
     this.visual=enabled
@@ -38,7 +41,8 @@ export class Camera {
   showPoints(data){
     if(!this.visual)return
     if(data.session!=null&&data.session!==this.serial)return
-    this.points=data;this.test?.inference(data);this.refreshView()
+    // 居中取景的结果不留给相机窗口，免得那里先画出不属于自动追踪的框。
+    this.points=this.centered?null:data;this.test?.inference(data);this.refreshView()
   }
   async attach(stream,type,deviceLabel='',source=null){
     const track=stream.getVideoTracks()[0]
@@ -94,7 +98,7 @@ export class Camera {
         }else if(this.visual&&(this.test?.measuring||
           (!this.test?.calibrating&&(this.checking||(!this.recording&&this.full&&this.config().showPoints))&&time-this.lastPreview>platform.previewMs))){
           this.lastPreview=time
-          this.vision.preview(video,{...this.options,session:this.serial,previewHz:this.test?.measuring?Math.round(this.hz):0},
+          this.vision.preview(video,{...this.options,...(this.centered?{roi:this.opRoi}:{}),session:this.serial,previewHz:this.test?.measuring?Math.round(this.hz):0},
             now()/1000).catch(err=>{this.feedback('识别预览 · '+err.message)})
         }
       }
@@ -321,7 +325,7 @@ export class Camera {
       this.disconnect()
       modal.close()
     })
-    const end=btn('返回计时器',()=>modal.close(),'primary')
+    const end=btn(this.inOp?'返回 OP 练习':'返回计时器',()=>modal.close(),'primary')
     const change=btn('切换设备',changeDevice,'link')
     body.append(label,wrap)
     if(this.visual)body.append(toggles,field('固定取景大小',size))
@@ -373,6 +377,6 @@ export class Camera {
     }
     full.onloadedmetadata=this.refreshView
     this.refreshView()
-    message.textContent='进入观察时开始录像，按 Esc 取消。预览不会保存。'
+    message.textContent=this.inOp?'OP 练习只使用实时画面，不录像。'+(this.opCentered?'未手动固定取景时，返回练习后使用居中取景。':''):'进入观察时开始录像，按 Esc 取消。预览不会保存。'
   }
 }

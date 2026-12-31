@@ -33,6 +33,8 @@ if(manifest.profile==='community'){
   assert(page.includes('globalThis.GE_CASES=[];'))
   for(const file of Object.values(lock.files))assert(!page.includes(file.sha256))
 }
+assert.equal(!!manifest.opTrainer,base==='GodsEYE-OP')
+if(manifest.opTrainer)assert(manifest.classic&&page.includes('"opTrainer":true'))
 if(manifest.classic){
   assert(bundle.worker.includes('ONNX Runtime Web'))
   for(const [name,meta] of Object.entries(lock.files)){

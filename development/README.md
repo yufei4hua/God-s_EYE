@@ -16,6 +16,17 @@ npm test
 
 试一下四阶复盘。新建四阶组，在「输入」填入 `Rw U2 F'`。完成一把计时后点开成绩，在「手动复盘」输入 `F U2 Rw'` 并点「校验并保存」。点动作可跳到对应状态。用错误手序试一次，原有结果会保留。
 
+## OP 练习器
+
+单独练习三阶 OLL 和 PLL。手动起停表，用相机扫描前后状态判定对错，没有相机时可手输手序。取得三阶资产的使用权限后构建专用版：
+
+```sh
+npm run assets
+npm run build:op
+```
+
+双击 `dist/GodsEYE-OP.html` 即可离线使用。操作步骤、镜头建议和限制见 [OP 练习器](docs/OP-TRAINER.md)。
+
 ## 批量导出诊断包
 
 在成绩列表底部点「批量导出」，勾选一把或多把，再点「导出 ZIP」和「生成 ZIP」。全选包括当前分组、当前筛选下尚未展开的早期记录。「选异常」可一次选中解算失败、部分手序、跳过、打乱错误、DNF、抢表和存在录像问题的成绩。切换分组或筛选会清空勾选。按 Esc 可取消。
@@ -28,6 +39,7 @@ npm test
 | --- | --- | --- |
 | `dist/GodsEYE-community.html` | `npm run build` | 无权重。分组、计时、成绩、录像、三阶盲拧设置与示例、原有智能魔方入口，二、四、五阶手录复盘 |
 | `dist/GodsEYE.html` | `npm run build:full` | 使用本机已授权资产，增加三阶实时格心、打乱跟踪、停表核验、自动复盘和重算 |
+| `dist/GodsEYE-OP.html` | `npm run build:op` | 内容同完整版，打开后直接进入 OP 练习 |
 | `dist/GodsEYE-plugins.html` | `npm run build:plugins` | 嵌入开发者自己的模块资源。若需独立 ONNX 运行库，加 `-- --runtime` |
 | `dist/GodsEYE-examples.html` | `npm run build:examples` | 临时加入六阶、相机、电脑和合成色条复盘示例，独立于正常发行版 |
 
