@@ -26,7 +26,12 @@ await run('GodsEye-Wired-Blind.html',async page=>{
     for(const type of ['keydown','keyup'])window.addEventListener(type,e=>opKeyTimes.push([type,e.timeStamp]),true)
   })
   const since=ms=>page.waitForFunction(ms=>performance.now()-opKeyTimes.at(-1)[1]>ms,{},ms)
-  const covered=()=>page.$eval('#opQuestion',e=>!!e.querySelector('.op-cover')&&!e.querySelector('svg'))
+  const covered=()=>page.$eval('#opQuestion',e=>{
+    if(e.querySelector('figure'))return false
+    if(e.querySelector('.op-cover'))return !e.querySelector('svg')
+    const panels=[...e.querySelectorAll('.op-sample [data-face]')]
+    return panels.length===5&&panels.every(p=>new Set([...p.querySelectorAll('polygon[stroke]')].map(t=>t.getAttribute('fill'))).size===1)
+  })
   async function check(name,shot=true){
     const bad=await page.evaluate(()=>{
       const width=document.documentElement.clientWidth,root=document.querySelector('#opPage')
@@ -125,8 +130,16 @@ await run('GodsEye-Wired-Blind.html',async page=>{
   assert(scramble)
   assert.equal(await solves(),0)
 
+  const setView=async name=>{
+    const button='[data-op-view='+name+']'
+    await page.click(button)
+    assert.equal(await pressed(button),'true')
+    assert.equal(await data('view'),name)
+  }
+
   // 进出，并确认退出后空格只交给主计时器。
   await open()
+  assert.equal(await data('view'),'cube')
   await page.keyboard.press('Escape')
   await page.waitForSelector('#opPage',{hidden:true})
   await open()
@@ -172,6 +185,19 @@ await run('GodsEye-Wired-Blind.html',async page=>{
     assert.equal(await data('phase'),'running','连击不应停表')
     await page.waitForSelector('#opQuestion svg',{visible:true})
     await check(mode+'-running')
+    assert(await page.$eval('[data-op-view=icon]',e=>e.disabled))
+    const faces=await page.$$eval('#opQuestion .op-cube [data-face]',panels=>Object.fromEntries(panels.map(p=>
+      [p.dataset.face,Array.from(p.querySelectorAll('polygon[stroke]'),tile=>{
+        const {x,y,width,height}=tile.getBoundingClientRect()
+        return {x:x+width/2,y:y+height/2,color:tile.getAttribute('fill')}
+      })])))
+    const {L,B,F,R,U}=faces
+    assert.deepEqual([U[4].color,F[4].color,R[4].color],['#ffda32','#13a977','#ff851c'])
+    assert(F[4].x<R[4].x&&F[4].y>U[4].y)
+    assert(L[0].x>L[2].x&&L[0].y<L[2].y&&L[0].x<F[0].x)
+    assert(B[0].x>B[2].x&&B[0].y>B[2].y&&B[0].y<U[2].y)
+    assert(F[0].x<F[2].x&&R[0].x<R[2].x&&U[0].x<U[2].x)
+
 
     // 停表时长按产生的自动重复不能提交或再次起表，也不影响手输。
     await since(150)
@@ -196,6 +222,14 @@ await run('GodsEye-Wired-Blind.html',async page=>{
     await fill("U'")
     await verdict('wrong')
     assert.equal(await text('#opTime'),shown,'停表后时间不应变化')
+    await historyCount(2)
+    const drawings=()=>page.$$eval('#opQuestion svg',list=>list.map(e=>e.outerHTML))
+    const cubes=await drawings()
+    assert.equal(cubes.length,2)
+    await setView('icon')
+    assert(await page.$('#opQuestion svg rect'))
+    await setView('cube')
+    assert.deepEqual(await drawings(),cubes,'切换显示不应更改题面或错题结果')
     await historyCount(2)
     const alg=await reference(),name=await text('#opName')
     await check(mode+'-wrong')
@@ -229,12 +263,14 @@ await run('GodsEye-Wired-Blind.html',async page=>{
     await fill('R')
     await verdict('wrong','confirm')
     if(mode==='PLL'){
+      await setView('icon')
       const white=await page.$$eval('#opQuestion rect[fill="#f6f7fa"]',all=>all.map(e=>{
         const s=getComputedStyle(e)
         return s.stroke!=='none'&&parseFloat(s.strokeWidth)>0
       }))
       assert(white.length&&white.every(Boolean),'白色格需要描边')
       await check('PLL-white')
+      await setView('cube')
     }
     await page.click('#opConfirm')
     await phase('ready')
@@ -289,6 +325,7 @@ await run('GodsEye-Wired-Blind.html',async page=>{
 
   // OP 不进入主计时的界面、数据库和打乱。
   const saved={OLL:await rows('OLL'),PLL:await rows('PLL')}
+  await setView('icon')
   await close()
   assert.equal(await text('#formula'),scramble)
   assert.equal(await page.$$eval('.score',e=>e.length),0)
@@ -314,6 +351,7 @@ await run('GodsEye-Wired-Blind.html',async page=>{
   await page.waitForFunction(()=>document.querySelectorAll('.score').length===1)
   await open()
   assert.equal(await data('mode'),'PLL')
+  assert.equal(await data('view'),'icon')
   assert.equal(await data('source'),'manual')
   assert.equal(await page.$eval('#opRandom',e=>e.checked),false)
   for(const mode of ['OLL','PLL']){

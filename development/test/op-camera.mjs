@@ -93,20 +93,26 @@ function verifyModel(){
   }
 }
 
-// 按矩形坐标读取用户实际看到的图案。
+// 从用户实际看到的五个面读取贴纸颜色，同时确认末层投影没有被前景遮住。
 async function readQuestion(page,mode){
-  const rects=await page.$$eval('#opQuestion figure:first-child svg rect',list=>list.map(e=>['x','y','fill'].map(k=>e.getAttribute(k))))
+  const patches=await page.$$eval('#opQuestion figure:first-child .op-cube [data-face]',panels=>
+    panels.map(p=>[p.dataset.face,...Array.from(p.querySelectorAll('polygon[stroke]'),e=>{
+      const r=e.getBoundingClientRect()
+      return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===e?e.getAttribute('fill'):null
+    })]))
   const color={'#ffda32':'U','#ff851c':'R','#13a977':'F','#f6f7fa':'D','#e43846':'L','#277aea':'B'}
-  const cells=Array(21).fill('-')
-  for(const [x,y,fill] of rects){
-    const X=Number(x),Y=Number(y),col=Math.round((X-16)/30),row=Math.round((Y-16)/30)
-    const at=Y===1?9+col:X===108?12+row:Y===108?15+col:X===1?18+row:row*3+col
-    assert(at>=0&&at<21,'题面坐标无法识别 '+x+','+y)
-    cells[at]=color[fill]||'-'
+  const cells=Array(54).fill('-')
+  assert.equal(patches.length,5)
+  for(const [face,...tiles] of patches){
+    assert.equal(tiles.length,9)
+    for(const [i,tile] of tiles.entries()){
+      if(i<3||face==='U')assert(color[tile],face+i+' 被遮挡或颜色未知')
+      cells[9*'URFDLB'.indexOf(face)+i]=color[tile]||'-'
+    }
   }
-  const key=(mode==='OLL'?cells.map(c=>c==='U'?c:'-'):cells).join('')
+  const key=look(cells,mode)
   const found=banks[mode].find(q=>look(q.state,mode)===key)
-  assert(found,mode+' 题面未在题库中找到 '+key+' '+JSON.stringify(rects))
+  assert(found,mode+' 题面未在题库中找到 '+key+' '+JSON.stringify(patches))
   return found
 }
 
@@ -208,7 +214,7 @@ async function camera(page){
     if(await page.$eval('#opPage',e=>e.dataset.verdict)){
       const old=await readQuestion(page,mode)
       assert.equal(old.name,previous.name,'起表前泄露新题')
-    }else assert.equal(await page.$('#opQuestion svg'),null,'起表前泄露题面')
+    }else assert.equal(await page.$('#opQuestion figure'),null,'起表前泄露题面')
     await page.evaluate(()=>{opPhases.length=0})
     await page.keyboard.down('Space')
     await page.waitForSelector('#opPage[data-armed=true]',{timeout:3000})

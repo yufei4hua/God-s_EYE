@@ -430,6 +430,9 @@ body:has(#analytics:not([hidden]) #phaseStats:not([hidden])) .phase-panel :is(g[
 #opPage:not([data-verdict=""]) #opTime{font-size:clamp(48px,8.5vh,92px)}
 #opQuestion figure{margin:0;height:100%;aspect-ratio:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px}
 #opQuestion svg{flex:1;min-height:0;width:100%}
+#opQuestion .op-sample{height:82%;flex:none;opacity:.5}
+#opPage[data-view=cube][data-phase=running] #opQuestion{height:clamp(195px,48vh,515px)}
+#opQuestion figure:has(.op-cube){aspect-ratio:1.04}
 /* formula-icon 的白色贴纸与页面底色接近，需要描边。 */
 #opQuestion rect[fill="#f6f7fa"]{stroke:#8fa1ba;stroke-width:1.2}
 #opQuestion figcaption{font-size:13px;color:var(--muted)}
@@ -483,6 +486,8 @@ body:has(#analytics:not([hidden]) #phaseStats:not([hidden])) .phase-panel :is(g[
 #opNoVideo{position:absolute;inset:0;display:grid;place-items:center;color:#a9b7cc;font-size:14px}
 .op-options{display:flex;flex-direction:column;gap:9px;font-size:14px}
 .op-options input{margin:0}
+.op-options .mode{display:flex;background:#e8eef6}
+.op-options .mode button{padding:5px 11px;font-size:13px}
 .op-options small{margin-left:auto}
 .op-options label:has(:disabled){color:var(--muted);cursor:default}
 #opStats{display:grid;grid-template-columns:repeat(4,1fr);background:white;border:1px solid var(--line);border-radius:12px;padding:12px 4px;margin-bottom:14px;text-align:center}
@@ -507,6 +512,7 @@ body:has(#analytics:not([hidden]) #phaseStats:not([hidden])) .phase-panel :is(g[
   #opGuide li+li{border:0}
   #opPad{padding:6px}
   #opQuestion{height:min(38dvh,62vw)}
+  #opPage[data-view=cube][data-phase=running] #opQuestion{height:min(44dvh,81vw)}
   #opPage:not([data-verdict=""]) #opQuestion{height:min(30dvh,43vw)}
   #opTime{font-size:clamp(50px,17vw,92px)}
   .op-side{border-left:0;border-top:1px solid var(--line);overflow:visible}

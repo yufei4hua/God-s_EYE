@@ -1,6 +1,7 @@
 import {makeQuestion,allowed,judge,play} from '../adapters/puzzles/333/op/judge.js'
 import {OpScanner} from '../adapters/puzzles/333/op/scan.js'
-import {OpSession,OpHistory,opStats} from '../station/op-session.js'
+import {opCube} from '../adapters/puzzles/333/op/cube.js'
+import {OpSession,OpHistory,opStats,solvedState} from '../station/op-session.js'
 import {formulaIcon} from '../station/formula-icon.js'
 import {clock} from '../station/timing.js'
 import {$,el,icons,toast} from './ui.js'
@@ -41,7 +42,7 @@ const markup=`
     <ol id="opGuide" aria-label="操作说明">
       <li data-step="prepare"><b>准备</b><span id="opNeed"></span></li>
       <li data-step="scan"><b>取景</b><span>露出黄面和两个相邻侧面的顶排。做公式时保持入镜，拍表后停稳即可。</span></li>
-      <li data-step="solve"><b>执行</b><span>黄顶绿前拿好，题图下方为前面。扫描完成到起表前，也不要拧层。</span></li>
+      <li data-step="solve"><b>执行</b><span id="opHold"></span></li>
     </ol>
     <form id="opEntry">
       <label for="opAlg">刚才执行的手序 · 黄顶绿前</label>
@@ -60,6 +61,12 @@ const markup=`
       <p class="note" id="opFramingHint"></p>
     </section>
     <section class="op-options">
+      <div class="op-card-head"><h3 id="opViewTitle">观察模式</h3>
+        <div class="mode" role="group" aria-labelledby="opViewTitle">
+          <button type="button" data-op-view="cube">3D Cube</button>
+          <button type="button" data-op-view="icon">图标</button>
+        </div>
+      </div>
       <label class="check-field"><input type="checkbox" id="opRandom">随机角度</label>
       <label class="check-field"><input type="checkbox" id="opStrict">严格 AUF<small id="opStrictNote"></small></label>
     </section>
@@ -93,6 +100,7 @@ export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailab
     solve:clip=>processor.solveOp(clip),
     connected:()=>!!visionAvailable&&!!camera.connected,changed:()=>{if(active)render()},finished:save})
   const saved=history.get('settings')||{}
+  let view=saved.view==='icon'?'icon':'cube'
   if(saved.mode==='PLL')session.mode='PLL'
   session.source=visionAvailable&&saved.source!=='manual'?'camera':'manual'
   session.randomAngle=saved.randomAngle!==false
@@ -103,7 +111,7 @@ export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailab
   const remember=()=>{
     const {mode,randomAngle,strictAUF}=session
     // 缺少内核时只能手输，不覆盖用户原来选择的相机判定。
-    stored(history.set('settings',{mode,randomAngle,strictAUF,centered:camera.opCentered,source:visionAvailable?session.source:saved.source}))
+    stored(history.set('settings',{mode,view,randomAngle,strictAUF,centered:camera.opCentered,source:visionAvailable?session.source:saved.source}))
   }
   function stored(ok){
     if(ok||warned)return
@@ -122,6 +130,7 @@ export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailab
   }
 
   const need=mode=>mode==='PLL'?'前两层需已复原，且顶面全黄。':'前两层需已复原，顶层可以是任意状态。'
+  const hold=()=>view==='cube'?'黄顶绿前，左侧是左面投影，上方是背面投影。':'黄顶绿前拿好，题图下方为前面。'
   const picture=(state,mode=session.mode)=>formulaIcon({id:'op',name:mode,family:mode},'',false,state)
   function hint(){
     const {phase,mode}=session,manual=session.source==='manual'
@@ -136,26 +145,32 @@ export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailab
     if(phase==='running')return '做完按空格或轻触此处停表'
     if(phase==='input')return '判定前不会显示参考手法。'
     if(phase==='ready')return session.armed!=null?'松开后显示新题':manual?
-      '黄顶绿前拿好，题图下方为前面。按下空格或轻触此处，松开起表':
+      hold()+'按下空格或轻触此处，松开起表':
       '按下空格或轻触此处，松开起表。扫描后如拧动过魔方，请先点“重新扫描”。'
     return ''
   }
   function paintQuestion(){
-    const {phase,attempt,last}=session
+    const {attempt,last}=session
     const source=attempt||last,question=source?.question
     const end=last&&!last.correct&&!last.uncertain?last.virtualEnd:null
-    const key=question?[question.state,end,question.mode].join('/'):'cover/'+session.mode
+    const key=question?[view,question.state,end,question.mode].join('/'):'cover/'+view+'/'+session.mode
     if(key===shownQuestion)return
     shownQuestion=key
     if(!question){
-      // 占位图只表示俯视的九格，不含任何题目信息。
+      // 起表前用固定复原态说明持方，不读取预先抽好的题目。
+      if(view==='cube'){
+        const demo=opCube(solvedState)
+        demo.classList.add('op-sample')
+        demo.setAttribute('aria-label','复原态示例，黄顶绿前，右面为橙色')
+        return $('opQuestion').replaceChildren(demo)
+      }
       const cover=el('div','op-cover')
       for(let i=0;i<9;i++)cover.append(el('span','',i===4?session.mode:''))
       return $('opQuestion').replaceChildren(cover)
     }
     const figure=(state,label)=>{
       const box=el('figure')
-      box.append(picture(state,question.mode))
+      box.append(view==='cube'?opCube(state):picture(state,question.mode))
       if(label)box.append(el('figcaption','',label))
       return box
     }
@@ -192,7 +207,10 @@ export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailab
   function render(){
     const {phase,attempt,last,mode,source}=session
     const running=phase==='running',manual=source==='manual'
-    page.dataset.phase=phase;page.dataset.mode=mode;page.dataset.source=source
+    page.dataset.phase=phase;page.dataset.mode=mode;page.dataset.source=source;page.dataset.view=view
+    for(const b of page.querySelectorAll('[data-op-view]')){
+      b.setAttribute('aria-pressed',String(b.dataset.opView===view));b.disabled=running
+    }
     camera.opFast=!manual&&['before','running','after'].includes(phase)
     camera.opTracking=!manual&&(running||phase==='after')
     page.dataset.verdict=last?(last.uncertain?'uncertain':last.correct?'correct':'wrong'):''
@@ -222,6 +240,7 @@ export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailab
     $('opConfirm').hidden=phase!=='confirm'
     $('opGuide').hidden=manual||running
     $('opNeed').textContent=need(mode)
+    $('opHold').textContent=hold()+'扫描完成到起表前不要拧层。'
     $('opRescan').hidden=phase!=='blocked'||!attempt
     $('opResync').hidden=!!attempt||!(phase==='blocked'||!manual&&phase==='ready')
     $('opResync').className=phase==='blocked'?'primary':'light'
@@ -327,6 +346,10 @@ export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailab
   $('opOpen').onclick=open
   $('opClose').onclick=close
   for(const b of page.querySelectorAll('[data-op-mode]'))b.onclick=()=>setMode(b.dataset.opMode)
+  for(const b of page.querySelectorAll('[data-op-view]'))b.onclick=()=>{
+    view=b.dataset.opView
+    remember();render()
+  }
   for(const b of page.querySelectorAll('[data-op-source]'))b.onclick=()=>{session.setSource(b.dataset.opSource);remember()}
   $('opConnect').onclick=$('opCamera').onclick=()=>{session.release();connect()}
   $('opConfirm').onclick=()=>session.confirm()

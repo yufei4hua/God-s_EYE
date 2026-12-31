@@ -9,6 +9,15 @@ export function rotate(v,n,a){
   const c=Math.cos(a)
   return add(add(scale(v,c),cross(n,v),Math.sin(a)),n,dot(n,v)*(1-c))
 }
+// 复盘和 OP 观察共用相机的右、上、朝向镜头三个基向量。
+export function modelBasis(bottom,yaw,pitch){
+  const up=scale(NORMAL[FACES.indexOf(bottom)],-1)
+  const front=Math.abs(up[2])?[0,1,0]:[0,0,1]
+  const right=cross(up,front)
+  const eye=rotate(rotate(front,right,-pitch),up,yaw)
+  const x=rotate(right,up,yaw)
+  return [x,cross(eye,x),eye]
+}
 export function turnAngle(move){
   return move[1]==='2'?-Math.PI:move[1]==="'"?Math.PI/2:-Math.PI/2
 }

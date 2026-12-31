@@ -1,17 +1,9 @@
 // 为 26 个带圆角的小方块建网格。每层以真实的法向为轴刚性转动。
-import {BLOCKS,FACES,NORMAL,add,cross,dot,scale,rotate,slotYaw} from './model-state.js'
+import {BLOCKS,NORMAL,add,cross,dot,scale,rotate,slotYaw,modelBasis} from './model-state.js'
 import {motion} from './view-math.js'
 
 const palette={U:[.996,.994,.973],R:[.94,.155,.205],F:[.025,.72,.41],
   D:[1,.84,.055],L:[1,.416,.035],B:[.06,.357,.95]}
-function basis(bottom,yaw,pitch){
-  const up=scale(NORMAL[FACES.indexOf(bottom)],-1)
-  const front=Math.abs(up[2])?[0,1,0]:[0,0,1]
-  const right=cross(up,front)
-  const eye=rotate(rotate(front,right,-pitch),up,yaw)
-  const x=rotate(right,up,yaw)
-  return [x,cross(eye,x),eye]
-}
 const transform=(v,rows)=>rows.map(r=>dot(v,r))
 const transpose=rows=>rows[0].flatMap((_,i)=>rows.map(row=>row[i]))
 const vertex=`#version 300 es
@@ -211,7 +203,7 @@ export function exportRenderer(size,readback=false){
   const image=document.createElement('canvas')
   image.width=image.height=size
   const ctx=image.getContext('2d',{alpha:false,willReadFrequently:readback})
-  const camera=basis('D',slotYaw('D','LF'),.49)
+  const camera=modelBasis('D',slotYaw('D','LF'),.49)
   const bg=ctx.createRadialGradient(.5*size,.36*size,0,.5*size,.36*size,.79*size)
   bg.addColorStop(0,'#ffffff');bg.addColorStop(.65,'#f4f7fc');bg.addColorStop(1,'#e7eef9')
   let lost=false
@@ -243,7 +235,7 @@ export function renderer(container){
     const density=Math.min(2.5,window.devicePixelRatio||1)
     const w=Math.round(canvas.clientWidth*density),h=Math.round(canvas.clientHeight*density)
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
-    drawState(context,last,basis(bottom,yaw,pitch),Math.min(1,h/w)*.348*zoom,Math.min(1,w/h)*.348*zoom)
+    drawState(context,last,modelBasis(bottom,yaw,pitch),Math.min(1,h/w)*.348*zoom,Math.min(1,w/h)*.348*zoom)
   }
   function reset(face='D',first){
     bottom=face;slot=first;yaw=slotYaw(face,slot);pitch=.49;zoom=1;draw()

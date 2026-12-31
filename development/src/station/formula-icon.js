@@ -2,7 +2,7 @@ import {diagramState,topPermutation} from '../adapters/puzzles/333/review/formul
 
 // 顶视图中后、前从左向右，右、左从上向下读取。
 const rim=[47,46,45,11,10,9,18,19,20,36,37,38]
-const colors={U:'#ffda32',R:'#ff851c',F:'#13a977',D:'#f6f7fa',L:'#e43846',B:'#277aea'}
+export const formulaColors={U:'#ffda32',R:'#ff851c',F:'#13a977',D:'#f6f7fa',L:'#e43846',B:'#277aea'}
 const cache=new Map()
 function svg(name,attrs){
   const node=document.createElementNS('http://www.w3.org/2000/svg',name)
@@ -17,7 +17,7 @@ export function formulaIcon(item,alg='',arrows=true,state=''){
   state||=diagramState(item.name,alg)
   const root=svg('svg',{viewBox:'0 0 120 120','aria-hidden':true})
   function rect(x,y,width,height,face){
-    root.append(svg('rect',{x,y,width,height,rx:3.6,fill:oll&&face!=='U'?'#e4e9f1':colors[face]}))
+    root.append(svg('rect',{x,y,width,height,rx:3.6,fill:oll&&face!=='U'?'#e4e9f1':formulaColors[face]}))
   }
   for(let i=0;i<9;i++)rect(16+i%3*30,16+Math.floor(i/3)*30,28,28,state[i])
   rim.forEach((index,i)=>{
@@ -39,7 +39,7 @@ export function formulaIcon(item,alg='',arrows=true,state=''){
         'stroke-linecap':'round','stroke-linejoin':'round',fill:'none'})
       if(!two||i<j){
         const line='M'+(two?1:6)+' 0H'+end
-        if(i%2&&six)root.append(path(line,colors.U,7))
+        if(i%2&&six)root.append(path(line,formulaColors.U,7))
         root.append(path(line))
       }
       const tip=path('M'+(end-6.5)+' -5.2L'+end+' 0l-6.5 5.2')
