@@ -217,16 +217,18 @@ async function camera(page){
     await phase(page,'running')
     const q=await readQuestion(page,mode)
     if(!log.some(r=>r.mode===mode))await shot(mode.toLowerCase()+'-running')
-    const alg=kind==='correct'?q.alg:kind==='broken'?'R U F':
+    const alg=kind==='correct'?q.alg:
       banks[mode].find(o=>o.id!==q.id&&!solves(q.state,o.alg,mode)).alg
     assert.equal(solves(q.state,alg,mode),kind==='correct')
     await pause(370)
+    if(!process.env.OP_GLARE)await page.evaluate(()=>opFixture.glare(false))
     for(const m of fixedMoves(alg)){
       physical=cube.apply(physical,z2[m[0]]+m.slice(1))
       await show(physical)
       await pause(124)
     }
     await pause(120)
+    await page.evaluate(()=>opFixture.glare(true))
     // 一次拍表把镜头完全遮住，必须仅凭先前的动作还原末态。
     const covered=log.length===3
     if(covered)await page.evaluate(()=>opFixture.view.cover=true)
@@ -234,13 +236,11 @@ async function camera(page){
     await page.keyboard.press('Space',{delay:50})
     // 停表后进入末态识别，再在 Worker 内双向追踪。
     await page.waitForFunction(()=>opPhases.includes('after'),{timeout:8000})
-    const ms=await scanned('after',kind==='broken'?'blocked':'ready')
+    const ms=await scanned('after','ready')
     if(covered)await page.evaluate(()=>opFixture.view.cover=false)
     const out=await snapshot(page)
-    if(kind!=='broken'){
-      const timing=await page.evaluate(mode=>JSON.parse(localStorage.getItem('godseye.op.v1.'+mode))[0].timing,mode)
-      assert.ok(timing&&timing.observationMs>=100&&timing.observationMs<850&&timing.executionTps>0,JSON.stringify({timing,out}))
-    }
+    const timing=await page.evaluate(mode=>JSON.parse(localStorage.getItem('godseye.op.v1.'+mode))[0].timing,mode)
+    assert.ok(timing&&timing.observationMs>=100&&timing.observationMs<850&&timing.executionTps>0,JSON.stringify({timing,out}))
     const row={mode,kind,name:q.name,alg,scanSec:(ms/1000).toFixed(1),verdict:out.data.verdict,phases:out.phases.join('>')}
     log.push(row)
     console.log(JSON.stringify(row))
@@ -252,6 +252,8 @@ async function camera(page){
   }
   try{
     await openPage(page)
+    // 模拟端点反光。画面里全部黄色贴纸（含中心）实际绘制成白色。
+    await page.evaluate(()=>opFixture.glare(true))
     await page.click('[data-op-mode=PLL]')
     await phase(page,'offline')
     await page.click('#opConnect')
@@ -271,8 +273,8 @@ async function camera(page){
     for(const kind of ['correct','correct','wrong','correct'])await attempt('PLL',kind)
     // PLL 末态满足 OLL 前置条件，切换模式可直接继续。
     await page.click('[data-op-mode=OLL]')
-    for(const kind of ['correct','correct','wrong','correct','broken'])await attempt('OLL',kind)
-    // 修好前两层后重新扫描，应能恢复练习。
+    for(const kind of ['correct','correct','wrong','correct','wrong'])await attempt('OLL',kind)
+    // 高光仍然存在时主动重新识别。
     physical=cube.home
     await show(physical)
     await page.click(await page.$eval('#opResync',e=>!!e.offsetWidth)?'#opResync':'#opRescan')

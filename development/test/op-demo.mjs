@@ -119,17 +119,13 @@ await run('dist/GodsEYE-OP.html',async page=>{
     // 就绪时断线，原状态作废，重连后重新扫描。
     await drop();await phase('offline');await shot('offline')
     await connect();await scan('before','ready','就绪时断线重连')
-    // OLL 末态顶面未全黄，换到 PLL 应拦下，复原后重扫可继续。
+    // 切换到 PLL 时由练习者准备黄面，程序直接据此推断排列。
+    const oriented=physical.slice(27,36)==='D'.repeat(9)
+    if(!oriented)await show(cube.home)
     await setMode('PLL')
     assert.equal(await op('mode'),'PLL')
-    if(physical.slice(27,36)==='D'.repeat(9))assert.equal(await op('phase'),'ready','顶面全黄时换模式应可直接继续')
-    else{
-      await phase('before')
-      await scan('before','blocked','PLL 顶面未全黄')
-      assert.match(await text('#opHint'),/黄|OLL/)
-      await show(cube.home);await page.click('#opResync');await phase('before')
-      await scan('before','ready','复原后重扫')
-    }
+    if(oriented)assert.equal(await op('phase'),'ready','顶面全黄时换模式应可直接继续')
+    else await scan('before','ready','切换 PLL 识别新排列')
     await attempt('PLL','')
     await page.keyboard.press('Escape');await closed()
     assert.equal(await group(),first)

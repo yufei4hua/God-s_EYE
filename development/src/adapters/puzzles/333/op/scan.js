@@ -1,6 +1,7 @@
 // OP 练习的静态扫描。黄色末层在物理 D 层。每个局面从头累积证据，不接收也不猜测目标局面。
 // 候选是「前两层完成」的全部合法末层，共 62208 种，按角块、棱块和奇偶分解计算，无需逐个展开。
 // 练习默认假设 F2L 完好，严格模式额外验证所有可能的前两层。
+import {endpointGrid,variable} from './constraints.js'
 import {orient} from '../vision/inspect.js'
 import {FACELETS,pieces,cellPiece,identity,turn,names,faces} from '../blind/bld-cube.js'
 
@@ -41,8 +42,6 @@ function clockwise(ids){
 }
 const last=pieces.filter(p=>p.some(i=>color(i)===D)).map(clockwise)
 const lastCells=new Set(last.flat())
-// 仅露一个中心时，使用已复原的下两排辅助定位。不在末层预填题目颜色。
-const basePrior=Array.from(identity,i=>({best:color(i),max:lastCells.has(i)?0:2,total:2}))
 function permutations(list){
   return list.length?list.flatMap((x,i)=>permutations(list.filter((_,j)=>i!==j)).map(p=>[x,...p])):[[]]
 }
@@ -139,7 +138,7 @@ function proven(score,state){
 }
 
 // 每格换算成颜色比例和置信度，模型输出幅度不影响投票。
-function normalize(grid,stamp){
+function normalize(grid,stamp,minCells=5){
   const vote=new Float32Array(324),pick=new Int8Array(54).fill(-1)
   let view=0,count=0
   for(let i=0;i<54;i++){
@@ -157,7 +156,7 @@ function normalize(grid,stamp){
     if(i%9===4)view|=1<<color(i)
     else count++
   }
-  return count>=5?{vote,pick,view,stamp}:null
+  return count>=minCells?{vote,pick,view,stamp}:null
 }
 function tally(frames){
   const sum=new Float32Array(324),picks=new Uint16Array(324),support=new Uint16Array(54)
@@ -262,17 +261,12 @@ function decide(ref,mode){
   return {status:'ready',state:state.map(c=>faces[c]).join(''),hint:'识别完成'}
 }
 
-// 练习时只推断末层。侧面下两排仅作明显冲突检测，不要求看清背面或白底。
+// 只在满足固定条件的末层候选中排序。看不清时继续累积，不对固定条件做判罚。
 function quick(ref,mode){
   const {rows}=ref,pll=mode==='PLL'
-  const seen=[...lastCells].filter(i=>rows[i].firm)
-  const off=cells.filter(i=>!lastCells.has(i)&&rows[i].strong&&rows[i].best!==color(i))
-  if(off.length>=4&&off.some(i=>!isRL(rows[i].best,color(i))))
-    return {status:'invalid',hint:'疑似前两层未完成，请检查后重新识别'}
-  if(pll&&seen.filter(i=>color(i)===D&&rows[i].strong&&rows[i].best!==D).length>=2)
-    return {status:'invalid',hint:'黄色面未全部朝上，请先完成 OLL'}
+  const seen=[...lastCells].filter(i=>variable(i,mode)&&rows[i].firm)
   const partial={status:'pending',hint:'斜对镜头，露出黄面和两个相邻侧面的顶排，稍微调整角度'}
-  if(seen.length<7)return partial
+  if(seen.length<(pll?4:7))return partial
   const {state,margin}=infer(likelihood(ref),pll)
   // 单视角下，最后两条棱有时只差一格证据。允许由置换奇偶确定顺序。
   const conflicts=seen.filter(i=>rows[i].best!==state[i])
@@ -282,7 +276,7 @@ function quick(ref,mode){
 }
 
 export class OpScanner {
-  constructor(mode,{assumeF2L=false}={}){
+  constructor(mode,{assumeF2L=true}={}){
     if(mode!=='OLL'&&mode!=='PLL')throw Error('无效的 OP 练习类型')
     this.mode=mode
     this.quick=assumeF2L
@@ -297,7 +291,7 @@ export class OpScanner {
   pending(hint){return {status:'pending',hint,seen:this.seen}}
   compatible(state){
     if(!this.ref)return true
-    const mismatch=cells.filter(i=>this.ref.rows[i].firm&&faces[this.ref.rows[i].best]!==state[i])
+    const mismatch=cells.filter(i=>(!this.quick||variable(i,this.mode))&&this.ref.rows[i].firm&&faces[this.ref.rows[i].best]!==state[i])
     return mismatch.length<=1
   }
   add(grid,stamp){
@@ -307,9 +301,8 @@ export class OpScanner {
     this.frames=this.frames.filter(f=>stamp-f.stamp<=(this.quick ? .65 : MAX_AGE))
     this.changed=this.changed.filter(f=>stamp-f.stamp<=1.5)
     this.refresh()
-    const prior=this.ref?.rows
-    const placed=grid?.length===324?(orient(grid,prior)??(this.quick?orient(grid,basePrior,undefined,.23):null)):null
-    const frame=placed&&normalize(placed,stamp)
+    const placed=grid?.length!==324?null:this.quick?endpointGrid(grid,this.mode):orient(grid,this.ref?.rows)
+    const frame=placed&&normalize(placed,stamp,this.quick?1:5)
     if(!frame){
       this.key=null
       return this.pending(this.ref&&!this.quick?missingView(this.ref.rows):'请将魔方完整放入画面，露出黄色面和相邻侧面')

@@ -88,4 +88,6 @@ async function calibrate({states,poses,frames=4}){
   }finally{worker.close()}
   return {meta:{provider:meta.provider,reason:meta.reason},rows}
 }
-window.opFixture={view,sweep,draw,install,calibrate,canvas}
+const yellow=c.palette.D
+const glare=on=>{c.palette.D=on?c.palette.U:yellow}
+window.opFixture={glare,view,sweep,draw,install,calibrate,canvas}

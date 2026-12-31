@@ -7,6 +7,8 @@ import {home,faces,pieces} from '../src/adapters/puzzles/333/blind/bld-cube.js'
 
 globalThis.GE_PHASES=JSON.parse(readFileSync(new URL('../src/data/phases.json',import.meta.url)))
 const {rotations}=GE_PHASES
+// 保留全魔方扫描器的独立回归。OP 练习只用下方的硬约束模式。
+const strictScan=mode=>new OpScanner(mode,{assumeF2L:false})
 const play=(state,alg)=>alg.split(' ').filter(Boolean).reduce((s,m)=>physics.applyMove(s,m),state)
 // 换成黄顶持方的物理记号：绕 x2，U/D、F/B 互换。
 const flip=alg=>alg.replace(/[UDFB]/g,c=>'DUBF'['UDFB'.indexOf(c)])
@@ -51,7 +53,7 @@ const round=(state,opts={},n=4)=>['DFR','DBL','DFR'].flatMap(v=>times(n,()=>shot
 test('两种模式都能从多视角恢复合法末层，单视角不会提前确认',()=>{
   const rand=rng(7),kinds=new Set()
   for(const mode of ['OLL','PLL'])for(let n=0;n<60;n++){
-    const state=lastLayer(rand,mode),opts={rand,noise:.35},s=new OpScanner(mode)
+    const state=lastLayer(rand,mode),opts={rand,noise:.35},s=strictScan(mode)
     const front=run(s,times(12,()=>shot(state,'DFR',opts)))
     assert.equal(front.status,'pending')
     assert(!('state' in front)&&/整体转动/.test(front.hint))
@@ -60,7 +62,7 @@ test('两种模式都能从多视角恢复合法末层，单视角不会提前�
     assert.equal(r.state,state)
     // 噪声格证据不足时不计入，首次确认的格数不固定。无噪声时五面除中心外恰好 40 格。
     assert(r.seen<=40)
-    const clean=run(new OpScanner(mode),round(state,{rand}))
+    const clean=run(strictScan(mode),round(state,{rand}))
     assert.equal(clean.state,state)
     assert.equal(clean.seen,40)
     kinds.add(state)
@@ -74,31 +76,31 @@ test('手指遮挡少量格时用合法性推断，遮挡过多时等待',()=>{
   for(const mode of ['OLL','PLL'])for(let n=0;n<40;n++){
     const state=lastLayer(rand,mode)
     // 一个末层角和一条末层棱从未露出，未看白色面时仍有另一种合法解释。看到白色面后可推断。
-    const s=new OpScanner(mode),first=run(s,round(state,{rand,hide:back}))
+    const s=strictScan(mode),first=run(s,round(state,{rand,hide:back}))
     assert.equal(first.status,'pending')
     assert(!('state' in first)&&/白色面/.test(first.hint),first.hint)
     const r=until(s,state,()=>shot(state,'UFR',{rand,hide:back}),1.3)
     assert.equal(r.status,'ready',r.hint)
     // 白层角和末层角各挡一格，其余贴纸足以直接推断。
-    const direct=run(new OpScanner(mode),round(state,{rand,hide:[9,33]}))
+    const direct=run(strictScan(mode),round(state,{rand,hide:[9,33]}))
     assert.equal(direct.status,'ready',direct.hint)
     assert.equal(direct.state,state)
     // 中层棱挡一格时，FR、UF、UR 三循环只与一格可见读色矛盾，要补看白色面。
-    const one=new OpScanner(mode)
+    const one=strictScan(mode)
     assert.equal(run(one,round(state,{rand,hide:[12]})).status,'pending')
     assert.equal(until(one,state,()=>shot(state,'UFR',{rand,hide:[12]}),1.3).status,'ready')
     // 三条中层棱各挡一格则有歧义（反例见下）。看到白色面后，这三条棱循环互换
     // 仍只与一格读色矛盾，不足以定论。再露出其中一格才确认。
-    const f=new OpScanner(mode),hide=[21,39,12],before=run(f,round(state,{rand,hide}))
+    const f=strictScan(mode),hide=[21,39,12],before=run(f,round(state,{rand,hide}))
     assert.equal(before.status,'pending')
     assert.match(before.hint,/白色面/)
     assert.equal(run(f,times(8,()=>shot(state,'UFR',{rand,hide})),1.3).status,'pending')
     assert.equal(until(f,state,()=>shot(state,'UFR',{rand,hide:[21,39]}),2.2).status,'ready')
-    assert.equal(run(new OpScanner(mode),round(state,{rand,hide:[...back,...fingers]})).status,'pending')
+    assert.equal(run(strictScan(mode),round(state,{rand,hide:[...back,...fingers]})).status,'pending')
   }
   // UF 与 FR、UL 与 FL 各对换一次：合法，且上述遮挡下的可见格与前两层完好时完全相同。
   const a=[...home];a[7]='R';a[12]='U';a[3]='F';a[21]='U'
-  const broken=a.join(''),s=new OpScanner('OLL'),hide=[21,39,12]
+  const broken=a.join(''),s=strictScan('OLL'),hide=[21,39,12]
   for(let i=9;i<54;i++)if(!hide.includes(i))assert.equal(broken[i],home[i])
   assert.equal(run(s,round(broken,{rand,hide})).status,'pending')
   for(let i=0;i<8;i++)assert.notEqual(s.add(shot(broken,'UFR',{rand,hide}),1.3+i*.1).status,'ready')
@@ -106,7 +108,7 @@ test('手指遮挡少量格时用合法性推断，遮挡过多时等待',()=>{
   assert.equal(exposed.status,'invalid',exposed.hint)
   // 只看末层，没有前两层证据。
   const lower=pieces.filter(p=>!p.some(i=>i>26&&i<36)).flat()
-  assert.equal(run(new OpScanner('OLL'),round(home,{hide:lower})).status,'pending')
+  assert.equal(run(strictScan('OLL'),round(home,{hide:lower})).status,'pending')
 })
 test('黄色面不全黄时 PLL 报前置错误，OLL 正常返回真实状态',()=>{
   const rand=rng(3)
@@ -115,10 +117,10 @@ test('黄色面不全黄时 PLL 报前置错误，OLL 正常返回真实状态',
     const state=lastLayer(rand,'OLL')
     if(state.slice(27,36)==='DDDDDDDDD')continue
     count++
-    const pll=run(new OpScanner('PLL'),round(state,{rand,noise:.2}))
+    const pll=run(strictScan('PLL'),round(state,{rand,noise:.2}))
     assert.equal(pll.status,'invalid',pll.hint)
     assert.match(pll.hint,/OLL/)
-    assert.equal(run(new OpScanner('OLL'),round(state,{rand,noise:.2})).state,state)
+    assert.equal(run(strictScan('OLL'),round(state,{rand,noise:.2})).state,state)
   }
   assert(count>30)
 })
@@ -128,7 +130,7 @@ test('前两层被破坏时绝不返回 ready，稳定确认后报 invalid',()=>
   for(const mode of ['OLL','PLL'])for(const alg of algs)for(let n=0;n<5;n++){
     const state=play(lastLayer(rand,mode),alg)
     let r
-    const s=new OpScanner(mode)
+    const s=strictScan(mode)
     round(state,{rand,noise:.2}).forEach((g,i)=>{r=s.add(g,i*.1);assert.notEqual(r.status,'ready',alg)})
     assert.equal(r.status,'invalid',alg+' '+r.hint)
   }
@@ -136,7 +138,7 @@ test('前两层被破坏时绝不返回 ready，稳定确认后报 invalid',()=>
 test('只坏三条棱且关键格未露出时，不把唯一可见的差异当成红橙误读',()=>{
   // UB、BR、BL 三棱循环，露出的只有 L3 一格红色。
   const a=[...home];a[1]='L';a[14]='U';a[39]='R'
-  const state=a.join(''),s=new OpScanner('OLL')
+  const state=a.join(''),s=strictScan('OLL')
   for(const [i,g] of round(state,{hide:[14]},8).entries()){
     const r=s.add(g,i*.1)
     assert.notEqual(r.status,'ready')
@@ -148,18 +150,18 @@ test('拧角、翻棱和单独对换不会被补成合法状态',()=>{
   for(const mode of ['OLL','PLL'])for(const p of last){
     const a=[...lastLayer(rand,mode)],colors=p.map(i=>a[i])
     p.forEach((i,k)=>{a[i]=colors[(k+1)%p.length]})
-    const r=run(new OpScanner(mode),round(a.join(''),{rand}))
+    const r=run(strictScan(mode),round(a.join(''),{rand}))
     assert.equal(r.status,'invalid',p.join()+' '+r.hint)
   }
   for(const p of pieces.filter(p=>!last.includes(p))){
     const a=[...home],colors=p.map(i=>a[i])
     p.forEach((i,k)=>{a[i]=colors[(k+1)%p.length]})
-    assert.notEqual(run(new OpScanner('OLL'),round(a.join(''),{rand})).status,'ready')
+    assert.notEqual(run(strictScan('OLL'),round(a.join(''),{rand})).status,'ready')
   }
   // DF 与 DR、DR 与 DL 单独对换，后者的侧面差异全是红橙。
   for(const [x,y] of [[25,16],[16,43]]){
     const s=[...home];[s[x],s[y]]=[s[y],s[x]]
-    assert.notEqual(run(new OpScanner('PLL'),round(s.join(''))).status,'ready')
+    assert.notEqual(run(strictScan('PLL'),round(s.join(''))).status,'ready')
   }
 })
 test('红橙互混用合法性消歧，稳定错读和多处冲突则等待',()=>{
@@ -168,11 +170,11 @@ test('红橙互混用合法性消歧，稳定错读和多处冲突则等待',()=
   const swap={[hit[0]]:other[state[hit[0]]]}
   let n=0
   const mixed=['DFR','DBL','DFR'].flatMap(v=>times(8,()=>shot(state,v,{swap:n++%4===1?swap:{}})))
-  assert.equal(run(new OpScanner('PLL'),mixed).state,state)
+  assert.equal(run(strictScan('PLL'),mixed).state,state)
   const all=Object.fromEntries(hit.map(i=>[i,other[state[i]]]))
-  assert.notEqual(run(new OpScanner('PLL'),round(state,{swap:all})).status,'ready')
+  assert.notEqual(run(strictScan('PLL'),round(state,{swap:all})).status,'ready')
   // 白色层棱块稳定读成白色，可能真是翻棱，不能当反光忽略。
-  const glare=run(new OpScanner('OLL'),round(home,{swap:{19:'U'}}))
+  const glare=run(strictScan('OLL'),round(home,{swap:{19:'U'}}))
   assert.equal(glare.status,'pending')
   assert.match(glare.hint,/白色面/)
 })
@@ -181,32 +183,32 @@ test('单帧异常不影响结论，首帧异常也会被多数帧排除',()=>{
   for(const place of [0,1,3,5,7]){
     const list=round(state,{rand})
     list.splice(place,0,shot(bad,place<4?'DFR':'DBL',{rand}))
-    const r=run(new OpScanner('OLL'),list)
+    const r=run(strictScan('OLL'),list)
     assert.equal(r.status,'ready',place+' '+r.hint)
     assert.equal(r.state,state)
   }
-  const s=new OpScanner('OLL')
+  const s=strictScan('OLL')
   run(s,round(state,{rand}))
   assert.equal(s.add(shot(bad,'DFR',{rand}),2).status,'pending')
   assert.equal(run(s,times(2,()=>shot(state,'DFR',{rand})),2.1).state,state)
 })
 test('扫描中拧动会淘汰旧视角，过期证据不与新画面拼接',()=>{
-  const rand=rng(41),s=new OpScanner('PLL'),before=play(home,tperm),after=play(before,'D')
+  const rand=rng(41),s=strictScan('PLL'),before=play(home,tperm),after=play(before,'D')
   assert.equal(run(s,round(before,{rand})).state,before)
   const results=times(8,(_,i)=>s.add(shot(after,'DFR',{rand}),1.3+i*.1))
   assert(results.every(r=>r.status==='pending'))
   assert.equal(run(s,times(5,()=>shot(after,'DBL',{rand})),2.2).state,after)
   // 旧正面和拧动后的背面没有重叠侧面，也不能拼成合法状态。
-  const split=new OpScanner('PLL')
+  const split=strictScan('PLL')
   run(split,times(6,()=>shot(home,'DFR',{rand})))
   assert.notEqual(run(split,times(6,()=>shot(play(home,'D'),'DBL',{rand})),.7).status,'ready')
   // 离开画面过久，单靠之后的背面不能确认。
-  const old=new OpScanner('PLL')
+  const old=strictScan('PLL')
   run(old,times(6,()=>shot(home,'DFR',{rand})))
   assert.equal(run(old,times(6,()=>shot(home,'DBL',{rand})),4).status,'pending')
 })
 test('空画面、坏数据、重复时间戳不累积证据',()=>{
-  const s=new OpScanner('OLL'),g=shot(home,'DFR')
+  const s=strictScan('OLL'),g=shot(home,'DFR')
   assert.equal(s.add(null,0).seen,0)
   assert.equal(s.add(new Float32Array(324),.1).status,'pending')
   assert.equal(s.add(new Float32Array(324).fill(NaN),.2).status,'pending')
@@ -216,10 +218,10 @@ test('空画面、坏数据、重复时间戳不累积证据',()=>{
   assert.equal(s.seen,0)
   s.add(g,.5)
   assert.equal(s.seen,24)
-  assert.throws(()=>new OpScanner('F2L'))
+  assert.throws(()=>strictScan('F2L'))
 })
 test('连续扫描保持实时',()=>{
-  const s=new OpScanner('OLL'),rand=rng(8),state=lastLayer(rand,'OLL')
+  const s=strictScan('OLL'),rand=rng(8),state=lastLayer(rand,'OLL')
   const views=['DFR','DRB','DBL','DLF','UFR','UBL']
   const list=times(600,(_,i)=>shot(state,views[Math.floor(i/20)%6],{rand,noise:.3}))
   const start=performance.now()
@@ -233,7 +235,7 @@ test('练习模式用单个视角识别末层，不要求露出背面或白底',
   const rand=rng(141)
   for(const mode of ['OLL','PLL'])for(const view of ['DFR','DRB','DBL','DLF']){
     for(let i=0;i<60;i++){
-      const state=lastLayer(rand,mode),scanner=new OpScanner(mode,{assumeF2L:true})
+      const state=lastLayer(rand,mode),scanner=new OpScanner(mode)
       const r=run(scanner,times(5,()=>shot(state,view,{rand,noise:.15})),0,.033)
       assert.equal(r.state,state,mode+' '+view+' '+r.hint)
     }
@@ -242,8 +244,42 @@ test('练习模式用单个视角识别末层，不要求露出背面或白底',
 test('高帧率下两个侧面中心被手指挡住，前两层可以辅助定位',()=>{
   const rand=rng(5)
   for(const mode of ['OLL','PLL']){
-    const s=new OpScanner(mode,{assumeF2L:true}),state=lastLayer(rand,mode)
+    const s=new OpScanner(mode),state=lastLayer(rand,mode)
     const r=run(s,times(18,()=>shot(state,'DFR',{hide:[13,22],noise:.2,rand})),0,1/120)
     assert.equal(r.state,state)
   }
+})
+
+test('练习时黄白读反、前两层反光，仍须还原相同末层并可与解算末态核对',()=>{
+  const rand=rng(413)
+  for(const mode of ['OLL','PLL'])for(const view of ['DFR','DRB','DBL','DLF']){
+    for(let n=0;n<18;n++){
+      const state=lastLayer(rand,mode),scanner=new OpScanner(mode)
+      let r
+      for(let f=0;f<7;f++){
+        const swap={}
+        for(let i=0;i<54;i++){
+          if(state[i]==='D')swap[i]='U' // 包含中心和侧面的黄色
+          if(i%9!==4&&Math.floor(i/9)%3&&i%9<6)swap[i]=f%2?'U':'D'
+          if(mode==='PLL'&&i>=27&&i<36&&i!==31)swap[i]='URFLB'[f%5]
+        }
+        r=scanner.add(shot(state,view,{rand,swap}),f/30)
+        assert.notEqual(r.status,'invalid')
+        if(r.status==='ready')assert.equal(r.state,state)
+      }
+      assert.equal(r.state,state,mode+' '+view)
+      assert.ok(scanner.compatible(state))
+    }
+  }
+})
+
+test('PLL 可以只靠两个侧面顶排和中心解出，固定颜色不充当缺失证据',()=>{
+  const rand=rng(89),state=lastLayer(rand,'PLL')
+  const s=new OpScanner('PLL')
+  const hide=Array.from({length:54},(_,i)=>i).filter(i=>i%9<6&&i%9!==4)
+  assert.equal(run(s,times(6,()=>shot(state,'FR',{rand,hide}))).state,state)
+  const hidden=new OpScanner('PLL')
+  const r=run(hidden,times(8,()=>shot(state,'DFR',{rand,hide:[15,16,17,24,25,26]})))
+  assert.equal(r.status,'pending')
+  assert.equal(r.seen,0)
 })

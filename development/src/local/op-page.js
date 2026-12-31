@@ -215,6 +215,7 @@ export function mountOp({camera,processor,canOpen,onActive,connect,visionAvailab
     $('opTiming').hidden=!$('opTiming').textContent
     $('opName').textContent=last?.question.name||''
     $('opProgress').hidden=phase!=='before'&&phase!=='after'
+    $('opProgress').max=mode==='PLL'?6:14
     $('opProgress').value=session.seen
 
     $('opConnect').hidden=phase!=='offline'

@@ -32,3 +32,23 @@ test('真实内核在非复原末态双向追踪并按首末转动计时',{skip:
     assert.equal(result.executionTps,1000*steps/result.executionMs)
   }
 })
+
+test('持续高光时只校正黄白中心，转动过程中的白块仍可被追踪',async()=>{
+  const {softenGlare}=await import('../src/adapters/puzzles/333/op/constraints.js')
+  const d=fixture("R U R' U R U2 R'",defaultScheme(),7,4,125,0)
+  const local=Float32Array.from(d.signal.flatMap(s=>Array.from(s)))
+  assert.equal(softenGlare(local),null)
+  for(let i=0;i<local.length;i+=6){
+    local[i]+=local[i+3]
+    local[i+3]=0
+  }
+  const corrected=softenGlare(local)
+  assert.ok(corrected)
+  assert.equal(corrected[4*6],0)
+  assert.ok(corrected[4*6+3]>.8)
+  for(let i=0;i<local.length;i+=6){
+    if(i/6%9!==4)assert.equal(corrected[i],corrected[i+3])
+    for(const c of [1,2,4,5])assert.equal(local[i+c],corrected[i+c])
+  }
+  assert.ok(local[4*6]>.8)
+})

@@ -1,6 +1,7 @@
 // 普通 search_clip 固定以六面复原为终点。这里复用相同的 fit_clip 和不限终点的
 // blind_search，分别从真实初末态跟踪。两边必须在同一个完整魔方状态相遇。
 // 搜索不接收题目、参考算法或目标答案。
+import {endpointGrid,softenGlare} from './constraints.js'
 import {Arena} from '../vision/engine.js'
 import {searchBlind} from '../blind/bld-search.js'
 import {applyNormalized,invert,FACES} from '../blind/bld-cube.js'
@@ -51,6 +52,23 @@ export function meet(before,after,forward,backward,n,hz){
 export function searchOp(w,pose,{before,after,times,mode,duration}){
   const n=times.length,hz=(n-1)*1000/(times[n-1]-times[0])
   if(n<6||!Number.isFinite(hz)||hz<5||hz>125)return null
+  // 起表首帧与拍表后静止帧可用固定条件纠正高光，动作帧照常允许白块上翻。
+  const local=pose.local.slice()
+  for(let i=0;i<n;i++){
+    if(i>0&&times[i]<duration)continue
+    if(i===0&&times[i]>80)continue
+    const base=324*i,grid=endpointGrid(local.subarray(base,base+324),mode,true)
+    if(grid)local.set(grid,base)
+  }
+  const solve=grid=>trace(w,{...pose,local:grid},{before,after,times,mode,duration},hz)
+  const result=solve(local)
+  if(result||before===after)return result
+  const retry=softenGlare(local)
+  return retry?solve(retry):null
+}
+
+function trace(w,pose,{before,after,times,mode,duration},hz){
+  const n=times.length
   const forward=track(w,pose,n,hz,before,false)
   // 拍表时手掌常遮住几格。若末态还不唯一，尝试由整段手序推出候选末态。
   // 此时要求反向独立走回初态，外层还会核对实际露出的格子和阶段条件。

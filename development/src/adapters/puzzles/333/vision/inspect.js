@@ -25,7 +25,7 @@ function compare(raw,evidence,factor,rot=null){
   }
   return {total,hit,rank:2*hit-total}
 }
-export function orient(local,prior,rotations=globalThis.GE_PHASES.rotations,relativeTolerance=0){
+export function orient(local,prior,rotations=globalThis.GE_PHASES.rotations){
   if(!local)return null
   const obs=summary(local),seen=centers.filter(i=>obs[i].max>.52)
   if(!seen.length)return null
@@ -33,7 +33,7 @@ export function orient(local,prior,rotations=globalThis.GE_PHASES.rotations,rela
   if(seen.length===1&&prior&&maps.length>1){
     const candidates=maps.map(rot=>({...compare(local,prior,.72,rot),rot})).sort((a,b)=>b.rank-a.rank)
     const first=candidates[0]
-    if(first.hit<4||first.total-first.hit>Math.max(1.3,first.total*relativeTolerance)||first.rank-candidates[1].rank<2)return null
+    if(first.hit<4||first.total-first.hit>1.3||first.rank-candidates[1].rank<2)return null
     maps=[first.rot]
   }
   if(maps.length!==1)return null
