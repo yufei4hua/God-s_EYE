@@ -69,6 +69,36 @@ export function aggregate(library,samples){
   return result
 }
 
+// OP 的局面由抽题确定，不能从实体魔方初态重新识别。次数覆盖所有练习，
+// 仅计入正确且已确认的执行。旧记录缺少实际手法时仍可贡献图案级计时。
+export function aggregateOp(library,family,rows){
+  const cases=library[family].filter(item=>!item.skip&&item.methods.length)
+  const index=new Map(cases.map(item=>[item.id,item]))
+  const samples=[],counts=new Map()
+  for(const row of rows){
+    const item=index.get(row.caseId)
+    if(!item)continue
+    const entry={id:item.id}
+    samples.push({[family]:entry})
+    if(!counts.has(item.id))counts.set(item.id,{correct:0,uncertain:0})
+    const count=counts.get(item.id)
+    if(row.uncertain){count.uncertain++;continue}
+    if(!row.correct)continue
+    count.correct++
+    const method=row.method&&item.methods.find(m=>m.grip===row.method.grip)
+    if(method)entry.method={...method,equivalent:row.method.equivalent}
+    if(!row.timing)continue
+    const {observationMs,executionMs,steps}=row.timing
+    if(Number.isFinite(observationMs)&&observationMs>=0&&Number.isFinite(executionMs)&&executionMs>0&&
+      Number.isSafeInteger(steps)&&steps>0){
+      entry.timing={pause:observationMs/1000,exec:executionMs/1000,total:(observationMs+executionMs)/1000,steps}
+    }
+  }
+  const stats=aggregate({PLL:[],OLL:[],[family]:cases},samples)
+  for(const item of stats[family].cases)item.practice=counts.get(item.id)||{correct:0,uncertain:0}
+  return stats
+}
+
 export const nickname={'OLL 27':'Sune','OLL 26':'Anti-Sune'}
 const queryKey=s=>s.toLowerCase().replace(/[\s-]/g,'').replace(/perm$/,'')
 export function orderCases(cases,order,query=''){

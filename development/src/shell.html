@@ -587,8 +587,6 @@ dialog .review-mark{display:inline-block;color:#975819;font:500 12px var(--ui)}
 
 /*blindStyle*/
 /* OP 入口与打乱操作同排，窄屏随该行换行，不占用顶栏。 */
-.algorithm #opOpen{margin-left:auto;padding:5px 12px;border-radius:8px;background:var(--wash);color:var(--blue);font-weight:600;white-space:nowrap}
-#opOpen:not(:disabled):hover{background:#dce6ff}
 </style></head><body><header class="bar">
   <div class="brand"><img src="logo.png" width="378" height="446" alt=""><span>God’s Eye</span></div>
   <span id="trainingMode" aria-label="训练模式" aria-live="polite"></span>
@@ -612,7 +610,7 @@ dialog .review-mark{display:inline-block;color:#975819;font:500 12px var(--ui)}
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>新建
       </button>
     </div>
-    <div class="ledger-title"><h2 id="ledgerTitle">训练记录</h2><span id="count">0 把</span>
+    <div class="ledger-title"><h2 id="ledgerTitle">训练记录</h2><span id="count">0 把</span><span class="op-only" id="opCount"></span>
       <button class="link" id="openAnalysis" aria-controls="analytics" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M2.5 3v14h15M5 12l4-5 3 3 5-6"/></svg>数据分析</button>
       <select id="filter" aria-label="筛选成绩">
         <option value="all">全部</option><option value="today">今天</option><option value="timed">现场</option><option value="import">导入</option>
@@ -625,15 +623,21 @@ dialog .review-mark{display:inline-block;color:#975819;font:500 12px var(--ui)}
       <button id="batchCancel" class="link">取消</button>
     </div>
     <div class="labels"><span>#</span><span>成绩</span><span>Ao5</span><span>复盘</span></div>
+    <div class="op-only op-columns"><span>图案</span><span>成绩</span><span>识别</span><span>执行</span><span>TPS</span></div>
     <div class="history" id="history"><div id="rows"></div>
       <div id="empty" class="empty">
         <i data-icon="history"></i><strong>暂无成绩</strong>
         <span>停表后，点击成绩查看复盘</span>
         <button id="demo" class="link">体验模型复盘 <i data-icon="arrow"></i></button>
       </div>
+      <ol class="op-only" id="opHistory"></ol>
+      <p class="op-only note" id="opEmpty">完成一题后，成绩会显示在这里。</p>
       <button id="more" hidden class="link">显示更早记录</button>
     </div>
-    <div class="ledger-foot"><span id="diskLabel">仅保存在此浏览器</span>
+    <div class="op-only" id="opStats"></div>
+    <div class="ledger-foot">
+      <span class="op-only" id="opStorage"></span><button class="op-only link" id="opClear">清空</button>
+      <span id="diskLabel">仅保存在此浏览器</span>
       <button class="link" id="batchSelect" hidden><i data-icon="download"></i>批量导出</button>
       <button class="link" id="storage">管理存储</button>
     </div>
@@ -648,7 +652,6 @@ dialog .review-mark{display:inline-block;color:#975819;font:500 12px var(--ui)}
           <button id="paste" class="link"><i data-icon="pen"></i>输入</button>
           <button id="next" class="link"><i data-icon="refresh"></i>换一组</button>
           <button id="track" class="link" hidden aria-pressed="false">跟踪打乱</button>
-          <button type="button" id="opOpen" class="link" title="单独练习 OLL 和 PLL" hidden><i data-icon="cube"></i>OP 练习</button>
         </div>
         <div id="formula" aria-live="polite">正在生成打乱…</div>
       </div>
@@ -715,7 +718,13 @@ dialog .review-mark{display:inline-block;color:#975819;font:500 12px var(--ui)}
           </div>
         </div>
         <div id="formulaCards"></div>
-        <details class="analysis-help">
+        <details class="analysis-help" id="opFormulaHelp">
+          <summary>统计口径</summary>
+          <p>次数和频率按当前练习组在所选范围内的全部题目计算。错误和未确认仅计次数。示例数据不写入练习记录。</p>
+          <p>仅统计正确且有分段计时的练习。总耗时为观察加执行，不含最后一步到拍表的间隔。TPS 为执行总步数除以执行总秒数。</p>
+          <p>手法按相机识别或手输的实际动作匹配。手输可计手法次数，没有分段计时。旧记录缺少实际手法时只统计图案，不推定使用了参考公式。</p>
+        </details>
+        <details class="analysis-help" id="dailyFormulaHelp">
           <summary>统计口径</summary>
           <p>范围以本组停表时间为准，最近 N 把先截取再核验。OLL 和 PLL 各以能可靠识别的局面为分母，含 Skip。理论频率按合法末层局面和旋转对称性计算。无记录时仍显示参考公式。</p>
           <p>排除打乱错误、DNF、无可靠手序、底色待确认或无法验证终态的成绩。+2 仅接受可验证的手序，差一步的阶段只计已知局面。ZBLL 或无法分开的末层只计起始 OLL 局面。已知独立 OLL 后自然完成置换才计 PLL Skip，允许后续 AUF。</p>

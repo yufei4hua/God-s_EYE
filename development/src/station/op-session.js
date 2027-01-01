@@ -128,6 +128,7 @@ export class OpSession {
   stop(t){
     this.attempt.ms=t-this.attempt.start
     this.attempt.stop=t
+    this.attempt.stoppedAt=Date.now()
     if(this.source==='manual')this.enter('input')
     else if(this.connected())this.scan('after','',t/1000+freshSec)
     else this.enter('offline')
@@ -235,7 +236,9 @@ export class OpSession {
   submit(alg){
     if(this.phase!=='input')return
     if(!alg.trim())throw Error('请输入刚才执行的手序')
-    this.settle(this.play(this.attempt.before,alg))
+    const after=this.play(this.attempt.before,alg)
+    this.attempt.manualAlg=alg
+    this.settle(after)
   }
   settle(after,trace){
     let result
@@ -245,10 +248,10 @@ export class OpSession {
     this.record({...result,trace,uncertain:trace===null&&result.correct},after)
   }
   record({correct,canContinue,virtualEnd,trace,uncertain=false},after,reason=''){
-    const {question,ms}=this.attempt
+    const {question,ms,manualAlg,stoppedAt}=this.attempt
     this.last={question,ms,correct:correct&&!uncertain,virtualEnd,trace,uncertain}
     this.attempt=null
-    this.finished(this.last)
+    this.finished(this.last,{manualAlg,stoppedAt})
     if(canContinue&&this.source==='camera'&&!this.connected())this.enter('offline')
     else if(canContinue)this.ready(after)
     else{

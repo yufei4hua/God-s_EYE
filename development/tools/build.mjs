@@ -7,14 +7,14 @@ import {root,sha256,lock,check,pack,jsonScript} from './assets.mjs'
 
 process.chdir(root)
 const [profile='community',...flags]=process.argv.slice(2)
-if(!['community','full','plugins'].includes(profile)||flags.some(f=>!['--runtime','--local-engine','--op'].includes(f)))
-  throw Error('用法 node tools/build.mjs community | full [--local-engine] [--op] | plugins [--runtime]')
+if(!['community','full','plugins'].includes(profile)||flags.some(f=>!['--runtime','--local-engine','--op','--op-demo'].includes(f)))
+  throw Error('用法 node tools/build.mjs community | full [--local-engine] [--op | --op-demo] | plugins [--runtime]')
 const classic=profile==='full',runtime=classic||flags.includes('--runtime')
 // OP 专用版与完整版内容相同，只是打开后直接进入 OP 练习，单独输出。
-const opTrainer=flags.includes('--op')
-if(profile==='community'&&flags.length||!classic&&(opTrainer||flags.includes('--local-engine')))
+const opTrainer=flags.includes('--op'),opDemo=flags.includes('--op-demo')
+if(profile==='community'&&flags.length||opDemo&&(!classic||opTrainer)||!classic&&(opTrainer||flags.includes('--local-engine')))
   throw Error('构建参数与资源模式不相符')
-const target=opTrainer?'GodsEYE-OP':{community:'GodsEYE-community',full:'GodsEYE',plugins:'GodsEYE-plugins'}[profile]
+const target=opDemo?'GodsEYE-OP-Demo':opTrainer?'GodsEYE-OP':{community:'GodsEYE-community',full:'GodsEYE',plugins:'GodsEYE-plugins'}[profile]
 const text=p=>readFileSync(p,'utf8')
 const catalog=generate()
 const assets={files:{},worker:'',decoder:''}
@@ -47,7 +47,7 @@ if(classic){
   if(existsSync('assets/private/cases.json'))cases=JSON.parse(text('assets/private/cases.json'))
 }
 if(catalog.decoders.length)assets.decoder=pre+await bundle('src/core/decoder-worker.js')
-const info={api:1,profile,classic,runtime,localEngine:flags.includes('--local-engine'),caseCount:cases.length,opTrainer}
+const info={api:1,profile,classic,runtime,localEngine:flags.includes('--local-engine'),caseCount:cases.length,opTrainer,...(opDemo?{opDemo}: {})}
 const logo=readFileSync('src/logo.png').toString('base64')
 const shell=text('src/shell.html')
   .replace('src="logo.png"','src="data:image/png;base64,'+logo+'"')

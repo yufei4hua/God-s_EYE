@@ -45,13 +45,13 @@ await run('GodsEye-Wired-Blind.html',async page=>{
     if(shot&&process.env.OP_SHOTS)await page.screenshot({path:'assets/op-'+name+'.png'})
     assert.deepEqual(bad,[],name+' 横向溢出')
   }
-  async function open(){
-    await page.waitForSelector('#opOpen:enabled',{visible:true})
-    await page.click('#opOpen')
+  async function open(mode='OLL'){
+    await page.waitForSelector('#practiceGroup:enabled',{visible:true})
+    await page.select('#practiceGroup','@'+mode)
     await page.waitForSelector('#opPage',{visible:true})
   }
   async function close(){
-    await page.click('#opClose')
+    await page.select('#practiceGroup','standard')
     await page.waitForSelector('#opPage',{hidden:true})
   }
   async function option(sel,value){
@@ -98,7 +98,7 @@ await run('GodsEye-Wired-Blind.html',async page=>{
     assert(await text('#opName'))
   }
   async function reference(){
-    await page.waitForSelector('#opReferenceAlg',{visible:true})
+    await page.waitForSelector('#opReferenceAlg:not([hidden]),.op-primary-method code',{visible:true})
     return text('#opReferenceAlg')
   }
   async function repeat(){
@@ -147,7 +147,7 @@ await run('GodsEye-Wired-Blind.html',async page=>{
   await page.reload()
   await page.waitForSelector('#practiceGroup:enabled')
   await page.select('#practiceGroup','standard')
-  await page.waitForSelector('#opOpen:enabled',{visible:true})
+  await page.waitForSelector('#practiceGroup:enabled',{visible:true})
   await page.waitForFunction(()=>/^[URFDLB]/.test(document.querySelector('#formula').textContent.trim()))
   const scramble=await text('#formula')
   assert(scramble)
@@ -159,7 +159,7 @@ await run('GodsEye-Wired-Blind.html',async page=>{
     assert.equal(await pressed(button),'true')
     assert.equal(await data('view'),name)
   }
-  const layout=()=>page.evaluate(()=>['#opQuestion> :not([hidden])','#opTime','#opReference','.op-actions','#opRandom'].map(sel=>{
+  const layout=()=>page.evaluate(()=>['#opQuestion> :not([hidden])','#opTime','#opRandom'].map(sel=>{
     const {x,y,width,height}=document.querySelector(sel).getBoundingClientRect()
     return [x,y,width,height]
   }))
@@ -184,8 +184,8 @@ await run('GodsEye-Wired-Blind.html',async page=>{
 
   for(const mode of ['OLL','PLL']){
     await page.setViewport({width:1440,height:930})
-    await page.click('[data-op-mode='+mode+']')
-    assert.equal(await pressed('[data-op-mode='+mode+']'),'true')
+    await page.select('#practiceGroup','@'+mode)
+    assert.equal(await data('mode'),mode)
     if(await data('phase')==='confirm')await page.click('#opConfirm')
     await phase('ready')
     // 固定角度后，重练同一图案的参考手法与上一题完全相同。
@@ -329,7 +329,7 @@ await run('GodsEye-Wired-Blind.html',async page=>{
     // 停在页面底部时起表，竖屏和横屏都要让题面与时间回到可见范围。
     for(const [width,height] of [[390,780],[780,390]]){
       await page.setViewport({width,height})
-      await page.$eval('#opPage',e=>{e.scrollTop=e.scrollHeight})
+      await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight))
       assert(await page.$eval('#opQuestion',e=>e.getBoundingClientRect().top<0),'应先滚离主区')
       await start()
       await visible(mode+' '+width+'x'+height)
@@ -384,7 +384,7 @@ await run('GodsEye-Wired-Blind.html',async page=>{
   // 普通计时仍可用，且不写入 OP 记录。
   await page.keyboard.press('Space')
   await mainPhase('inspection')
-  assert.equal(await page.$eval('#opOpen',e=>e.disabled),true)
+  assert.equal(await page.$eval('#practiceGroup',e=>e.disabled),true)
   await page.keyboard.down('Space')
   await page.waitForFunction(()=>document.body.classList.contains('armed'))
   await page.keyboard.up('Space')
@@ -398,22 +398,22 @@ await run('GodsEye-Wired-Blind.html',async page=>{
   // 刷新后两类记录都在，各模式历史互不混合。
   await page.reload()
   await page.waitForFunction(()=>document.querySelectorAll('.score').length===1)
-  await open()
+  await open('PLL')
   assert.equal(await data('mode'),'PLL')
   assert.equal(await data('view'),'icon')
   assert.equal(await data('source'),'manual')
   assert.equal(await page.$eval('#opRandom',e=>e.checked),false)
   for(const mode of ['OLL','PLL']){
-    await page.click('[data-op-mode='+mode+']')
+    await page.select('#practiceGroup','@'+mode)
     await historyCount(saved[mode].length)
     assert.deepEqual(await rows(mode),saved[mode])
   }
   // 在 OLL 中改其他选项不能丢掉 PLL 的严格偏好。
   await option('#opStrict',true)
-  await page.click('[data-op-mode=OLL]')
+  await page.select('#practiceGroup','@OLL')
   assert.deepEqual(await page.$eval('#opStrict',e=>[e.disabled,e.checked]),[true,false])
   await option('#opRandom',true)
-  await page.click('[data-op-mode=PLL]')
+  await page.select('#practiceGroup','@PLL')
   assert.deepEqual(await page.$eval('#opStrict',e=>[e.disabled,e.checked]),[false,true])
   await option('#opStrict',false)
   await option('#opRandom',false)

@@ -77,21 +77,22 @@ await run('dist/GodsEYE-OP.html',async page=>{
     const track=document.querySelector('#opPreview').srcObject.getVideoTracks()[0]
     track.stop();track.dispatchEvent(new Event('ended'))
   })
-  const setMode=mode=>page.click('[data-op-mode='+mode+']')
+  const setMode=mode=>page.select('#practiceGroup','@'+mode)
 
   try{
     await page.evaluateOnNewDocument(a=>{Math.random=()=>(a=(a*16807)%2147483647)/2147483647},seed)
     await page.reload()
     await opened()
-    const first=await group()
-    assert.match(first,/盲拧/,'默认分组应仍为盲拧')
+    assert.match(await group(),/OLL/)
     assert.deepEqual([await op('phase'),await op('source')],['offline','camera'])
     await shot('open')
     await page.keyboard.press('Escape');await closed()
-    await page.click('#opOpen');await opened()
-    await page.click('#opClose');await closed()
+    const first=await group()
+    assert.match(first,/盲拧/)
+    await page.select('#practiceGroup','@OLL');await opened()
+    await page.select('#practiceGroup',first.split(' ')[0]);await closed()
     assert.equal(await group(),first,'进出 OP 不应改变分组')
-    await page.click('#opOpen');await opened()
+    await page.select('#practiceGroup','@OLL');await opened()
 
     await page.addScriptTag({content:fixture})
     await page.evaluate(()=>{opFixture.install();Object.assign(opFixture.view,{yaw:33,pitch:34,scale:.8})})

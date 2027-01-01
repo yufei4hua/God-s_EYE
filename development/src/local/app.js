@@ -670,7 +670,7 @@ async function station(){
   },true)
   window.addEventListener('keydown',e=>{
     // 关闭 OP 的那次按键不能再传给主计时器。
-    if(opActive||e.timeStamp<=opClosed||e.defaultPrevented||e.isComposing)return
+    if((opActive&&!analysis.visible)||e.timeStamp<=opClosed||e.defaultPrevented||e.isComposing)return
     if(e.code==='Escape'&&!modal.blocking){
       if(exporting.active){e.preventDefault();exporting.close();return}
       if(analysis.visible){e.preventDefault();analysis.show(false);return}
@@ -703,25 +703,33 @@ async function station(){
     $('history').scrollTop=0
     paint()
   }
-  const analysis=analysisPage({getHistory,formulas,
+  const analysis=analysisPage({getHistory,formulas,opGroup:()=>opActive?op.analysis:null,
     filter:applyFilter,back:()=>analysis.show(false),
     openReview:id=>detail.show(id).catch(e=>toast(e.message))
   })
-  // 普通版在相机类三阶分组提供入口，OP 专用版不限分组。停表收尾仍在录像时先等入库，避免截断本把。
-  const opEntry=()=>!!globalThis.GE_BUILD?.opTrainer||classic(currentGroup)&&mode!=='smart'
-  const opIdle=()=>opEntry()&&timer.phase==='idle'&&!timer.armed&&pressed==null&&
-    !switching&&!saving.size&&!camera.recording&&!exporting.active&&!analysis.visible
+  // OP 只切换当前视图，不把虚拟分组写入普通计时记录。
+  let normalScroll=0
+  const opIdle=()=>timer.phase==='idle'&&!timer.armed&&pressed==null&&
+    !switching&&!saving.size&&!camera.recording&&!exporting.active
   function syncOp(){
-    $('opOpen').hidden=!opEntry()
-    $('opOpen').disabled=switching||timer.phase!=='idle'||timer.armed||!!saving.size
+    const id=opActive?'@'+op.mode:currentGroup.id
+    if(groupPicker.value!==id)groupPicker.value=id
+    groupPicker.title=opActive?'OP 练习 · '+op.mode:currentGroup.name+' · '+puzzleOf(currentGroup).label+' · '+practiceModes[mode]
+    for(const option of groupPicker.querySelectorAll('option[value="@OLL"],option[value="@PLL"]'))option.disabled=!opActive&&!!saving.size
+    for(const option of groupPicker.querySelectorAll('option[value="@rename"],option[value="@delete"]'))option.disabled=opActive
   }
   function setOp(value){
     if(value===opActive)return
     opActive=value
     camera.inOp=value
-    for(const node of document.querySelectorAll('.bar,#groupStrip,main'))
-      node.inert=value&&!node.contains($('opPage'))
+    if(analysis.visible)analysis.show(false)
+    if(value)normalScroll=$('history').scrollTop
+    document.body.classList.toggle('op-active',value)
+    $('trainingMode').textContent=value?'OP 练习':practiceModes[mode]
+    $('ledgerTitle').textContent=!value&&mode==='blind'?'盲拧记录':'训练记录'
+    if(value)$('history').scrollTop=0
     if(value){
+      if(reviewDock.open)reviewWindow.close()
       opSince=performance.now()/1000
       detail.cleanup?.pause?.()
       $('reviewDialog').querySelector('video')?.pause()
@@ -736,11 +744,14 @@ async function station(){
     display()
     if(value)return
     paint()
+    $('history').scrollTop=normalScroll
     const reopen=opDeferred||detail.targetId!==detail.id
     opDeferred=false
     if(reopen&&reviewWindow.active&&detail.targetId)detail.show(detail.targetId).catch(e=>toast(e.message))
   }
-  op=mountOp({camera,processor,canOpen:()=>!opActive&&!modal.blocking&&opIdle(),onActive:setOp,
+  op=mountOp({camera,processor,canOpen:()=>!opActive&&!modal.blocking&&opIdle(),onActive:setOp,onGroupChange:lockGroups,
+    onHistory:()=>{if(analysis.visible)analysis.refresh([])},
+    backToPractice:()=>{if(analysis.visible)analysis.show(false)},
     connect:cameraPanel,visionAvailable:hasClassic()})
   reviewDock.bind(()=>{
     if(reviewDock.open)return reviewWindow.close()
@@ -751,7 +762,10 @@ async function station(){
   $('openAnalysis').onclick=$('trend').onclick=()=>{
     if(timer.phase!=='idle'||pressed||timer.armed||modal.blocking)return
     analysis.show(!analysis.visible)
-    if(analysis.visible)paint()
+    if(analysis.visible){
+      if(opActive)analysis.refresh([])
+      else paint()
+    }
   }
   $('filter').onchange=()=>{applyFilter($('filter').value);$('filter').blur()}
   $('more').onclick=()=>{size+=100;paint()}
@@ -795,7 +809,11 @@ async function station(){
   compact.addEventListener('change',placeGroups)
   placeGroups()
   function lockGroups(){
-    groupPicker.disabled=$('newGroup').disabled=switching||timer.phase!=='idle'||timer.armed
+    groupPicker.disabled=$('newGroup').disabled=switching||timer.phase!=='idle'||timer.armed||opActive&&op.locked
+    if(opActive){
+      $('settings').disabled=op.locked
+      $('openAnalysis').disabled=op.busy
+    }
     syncOp()
   }
   function renderGroups(){
@@ -812,13 +830,15 @@ async function station(){
       }
       groupPicker.append(section)
     }
+    const trainer=el('optgroup')
+    trainer.label='OP 练习'
+    trainer.append(new Option('OLL 练习','@OLL'),new Option('PLL 练习','@PLL'))
+    groupPicker.append(trainer)
     const actions=el('optgroup')
     actions.label='分组管理'
     actions.append(new Option('＋ 新建分组…','@new'),new Option('重命名当前分组…','@rename'),
       new Option('删除当前分组…','@delete'))
     groupPicker.append(actions)
-    groupPicker.value=currentGroup.id
-    groupPicker.title=currentGroup.name+' · '+puzzleOf(currentGroup).label+' · '+practiceModes[mode]
     lockGroups()
   }
   function bindPractice(){
@@ -903,11 +923,17 @@ async function station(){
       }finally{switching=false;lockGroups()}
     })
   }
-  $('newGroup').onclick=()=>manageGroup(true)
+  $('newGroup').onclick=()=>{if(opActive)op.close();manageGroup(true)}
   groupPicker.onchange=async()=>{
     const id=groupPicker.value
-    groupPicker.value=currentGroup.id
     groupPicker.blur()
+    if(groupPicker.disabled||groupPicker.selectedOptions[0]?.disabled)return syncOp()
+    if(id==='@OLL'||id==='@PLL'){
+      op.open(id.slice(1))
+      return syncOp()
+    }
+    if(opActive)op.close()
+    groupPicker.value=currentGroup.id
     if(id==='@new'||id==='@rename')return manageGroup(id==='@new')
     if(id==='@delete')return deleteCurrentGroup()
     try{await chooseGroup(groups.find(g=>g.id===id))}
@@ -949,7 +975,7 @@ async function station(){
   await refresh()
   bindPractice()
   // OP 专用版直接进入练习，不改动已保存的分组。
-  if(globalThis.GE_BUILD?.opTrainer)$('opOpen').click()
+  if(globalThis.GE_BUILD?.opTrainer)op.open()
 }
 station().catch(e=>{
   console.error(e)

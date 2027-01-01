@@ -22,6 +22,18 @@ function chooseGrip(known,alg){
   return candidates.length===1?candidates[0]:null
 }
 
+// OP 的实体初态与题面不同，只按实际执行的固定轴路径归类，不能用题面参考手法代替。
+// 相机以白色为 U（黄顶时底面为 U），手输以黄色为 U。
+export function opMethod(item,events,manual){
+  if(!item||(!manual&&!events?.length))return
+  const moves=manual?fixedMoves(manual):events.map(e=>e.move)
+  const key=matchKey(moves,manual?'D':'U')
+  const known=item.methods.filter(m=>m.match===key)
+  if(!known.length)return
+  const selected=manual&&chooseGrip(known,manual)
+  return {grip:(selected||known[0]).grip,equivalent:!selected&&known.length>1}
+}
+
 function method(item,moves,bottom,view,relative){
   const options=variants(moves,bottom)
   const key=options.map(x=>x.key).sort()[0]

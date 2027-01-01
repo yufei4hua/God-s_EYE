@@ -407,14 +407,29 @@ body:has(#analytics:not([hidden]) #phaseStats:not([hidden])) .phase-panel :is(g[
   .formula-method small{font-size:12px}
 }
 
-/* OP 练习页。覆盖主站，低于相机弹窗和提示条。 */
-#opPage{position:fixed;inset:0;z-index:40;background:var(--paper);overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;outline:0}
-.op-bar{display:flex;align-items:center;gap:20px;min-height:72px;flex:none;padding:10px clamp(16px,2.4vw,42px);border-bottom:1px solid var(--line)}
-.op-bar h2{font-size:18px}
-.op-bar .link{font-size:14px}
-.op-source{margin-left:auto}
-.op-main{flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr) clamp(290px,25vw,370px)}
-.op-stage{display:flex;flex-direction:column;align-items:center;gap:clamp(6px,1vh,12px);padding:10px clamp(16px,3vw,60px) 12px;
+/* OP 与普通计时共用主栏、分组和训练记录滚动区。 */
+body:not(.op-active) .op-only,
+.op-active :is(#practice,#count,#filter,#batchTools,#batchSelect,#batchFooter,#diskLabel,#storage,#rows,#empty,#more,#importVideo,#usb,#reviewToggle),
+.op-active .ledger>.labels{display:none!important}
+.op-active #opCount{font-size:12px}
+.op-active :is(#trendTab,#statsTab,#dailyFormulaHelp),
+body:not(.op-active) #opFormulaHelp{display:none!important}
+#opPage{min-width:0;min-height:0;display:flex;flex-direction:column;outline:0}
+.op-main{flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr) clamp(282px,23vw,370px)}
+.op-side{background:#f7f9fc;min-width:0;min-height:0;display:flex;flex-direction:column}
+.op-source{display:flex;flex:none}
+.op-source button{flex:1;justify-content:center;white-space:nowrap}
+.op-columns{display:grid;grid-template-columns:38px repeat(4,minmax(0,1fr));align-items:center;text-align:right;padding:0 16px;width:100%;height:35px;font-size:13px;color:var(--muted);border-bottom:1px solid var(--line)}
+.op-columns>:first-child{justify-self:center}
+#opHistory{list-style:none;margin:0;padding:0}
+#opHistory button{height:48px;color:var(--ink);font:500 14px var(--data);border-radius:0;font-variant-numeric:tabular-nums}
+#opHistory button:hover{background:#eef3fb}
+#opHistory button[aria-current]{background:#e5edff;box-shadow:inset 3px 0 var(--blue)}
+#opHistory svg{width:34px;height:34px}
+#opHistory .wrong{color:#bd394b;text-decoration:line-through}
+#opHistory .uncertain{color:#925600}
+#opEmpty{text-align:center;padding:32px 12px}
+.op-stage{display:flex;flex-direction:column;align-items:center;gap:clamp(6px,1vh,12px);padding:clamp(18px,7vh,84px) clamp(12px,2vw,40px) 12px;
   min-width:0;min-height:0;overflow:auto;scrollbar-gutter:stable both-edges}
 .op-stage>*{flex-shrink:0}
 #opPad{width:100%;max-width:820px;display:flex;flex-direction:column;align-items:center;gap:clamp(6px,1vh,12px);
@@ -425,7 +440,7 @@ body:has(#analytics:not([hidden]) #phaseStats:not([hidden])) .phase-panel :is(g[
 [data-phase=running] #opStatus{color:var(--blue)}
 [data-phase=blocked] #opStatus{color:var(--orange)}
 /* 题面只随窗口尺寸变化，给底部手法、操作和说明预留空间。 */
-#opQuestion{display:flex;justify-content:center;align-items:center;width:100%;height:clamp(186px,min(48vh,85vh - 330px),515px)}
+#opQuestion{display:flex;justify-content:center;align-items:center;width:100%;height:clamp(186px,min(50vh,79vh - 264px),540px)}
 #opPage[data-verdict=""] .op-result{display:none}
 #opFlat,.op-cube{height:100%;aspect-ratio:1.09;max-width:100%;min-width:0}
 #opFlat{margin:0;display:grid;place-items:center;grid-template:minmax(0,1fr)/minmax(0,1fr)}
@@ -464,12 +479,6 @@ body:has(#analytics:not([hidden]) #phaseStats:not([hidden])) .phase-panel :is(g[
 #opProgress::-webkit-progress-bar{background:#e6ecf5}
 #opProgress::-webkit-progress-value{background:var(--blue);border-radius:6px;transition:width .2s}
 #opProgress::-moz-progress-bar{background:var(--blue)}
-.op-footer{width:min(820px,100%);margin-top:auto;display:flex;flex-direction:column;gap:6px}
-#opGuide{list-style:none;margin:0;padding:10px 0;display:grid;grid-template-columns:.8fr 1.2fr 1.1fr;background:var(--cloud);border-radius:12px;font-size:13px;line-height:1.5;color:var(--muted)}
-#opGuide li{padding:0 14px}
-#opGuide li+li{border-left:1px solid var(--line)}
-#opGuide b{margin-right:8px;color:var(--ink);font-weight:600}
-#opPage:is([data-phase=before],[data-phase=after]) [data-step=scan] b,#opPage[data-phase=ready] [data-step=solve] b{color:var(--blue)}
 .op-actions{display:flex;align-items:center;justify-content:center;gap:6px 16px;flex-wrap:wrap;min-height:36px}
 .op-actions button{font-size:14px;min-height:36px;padding:6px 12px}
 #opEntry{width:min(560px,100%)}
@@ -478,11 +487,15 @@ body:has(#analytics:not([hidden]) #phaseStats:not([hidden])) .phase-panel :is(g[
 .op-entry-row input{flex:1;min-width:0;border:1px solid #bbc9db;border-radius:10px;padding:10px 12px;font:16px/1.4 var(--data)}
 .op-entry-row button{padding-inline:22px}
 #opEntryError{font-size:13px;color:var(--orange);min-height:22px;margin-top:5px}
-#opReference{display:flex;align-items:baseline;justify-content:center;gap:10px;min-height:28px;font-size:13px;color:var(--muted)}
-#opReference span{flex:none}
-#opReferenceAlg{font:600 17px/1.55 var(--data);color:#203758;overflow-wrap:anywhere}
-#opReferenceAlg:empty::before{content:'—';color:var(--muted)}
-.op-side{background:#f7f9fc;border-left:1px solid var(--line);padding:20px clamp(16px,1.6vw,26px);overflow:auto;min-height:0;display:flex;flex-direction:column;gap:20px}
+#opReference{border-top:1px solid var(--line);padding-top:12px}
+#opReference code{display:block;overflow-wrap:anywhere;font:600 15px/1.6 var(--data)}
+#opReferenceAlg,.op-method.op-primary-method{color:#234ea6;background:#e8efff;border-radius:10px;padding:10px 12px;margin:6px 0}
+.op-method{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.op-method svg{flex:none;width:48px;height:48px}
+.op-method div{min-width:0}
+.op-method small{font-size:12px}
+#opCameraCard>button{width:100%;margin-top:8px;justify-content:center}
+.op-side{border-left:1px solid var(--line);padding:16px clamp(14px,1.3vw,24px);overflow:auto;gap:18px}
 .op-card-head{display:flex;align-items:center;justify-content:space-between;min-height:32px}
 .op-card-head h3{font-size:15px}
 .op-screen{position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#111b2a;margin-top:6px}
@@ -501,58 +514,41 @@ body:has(#analytics:not([hidden]) #phaseStats:not([hidden])) .phase-panel :is(g[
 .op-options .mode button{padding:5px 11px;font-size:13px}
 .op-options small{margin-left:auto}
 .op-options label:has(:disabled){color:var(--muted);cursor:default}
-#opStats{display:grid;grid-template-columns:repeat(4,1fr);background:white;border:1px solid var(--line);border-radius:12px;padding:12px 4px;margin-bottom:14px;text-align:center}
+#opStats{display:grid;grid-template-columns:repeat(4,1fr);background:white;border:1px solid var(--line);border-radius:12px;padding:12px 4px;margin:12px 12px 6px;text-align:center}
 #opStats span{display:block;font-size:12px;color:var(--muted);white-space:nowrap}
 #opStats b{display:block;font-size:17px;font-weight:600;margin-top:4px}
-#opHistory{list-style:none;margin:4px 0 0;padding:0}
-#opHistory li{display:grid;grid-template-columns:34px minmax(0,1fr) auto 34px;gap:10px;align-items:center;min-height:46px;border-bottom:1px solid #e8edf3;font-size:14px}
-#opHistory svg{width:34px;height:34px}
-#opHistory li>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;grid-column:2}
 .op-observation,.op-execution,.op-tps{white-space:nowrap;font-weight:500;font-variant-numeric:tabular-nums}
 .op-observation{color:#bd394b}
 .op-execution{color:#087653}
 .op-tps{color:#235ec1}
-#opHistory small{color:var(--mint);text-align:right}
-#opHistory li:has(.note){row-gap:2px;padding:5px 0}
-#opHistory li .note{grid-column:1/-1;font-size:12px}
 [data-verdict=uncertain] #opVerdict:not(:empty){background:#fff4d8;color:#825300}
-#opHistory .wrong :is(b,small){color:#ab3908}
-#opPage[data-phase=running] :is(.op-side,.op-bar .mode){opacity:.28}
-@media(min-width:801px) and (max-width:1080px){
-  #opQuestion{height:clamp(186px,min(48vh,85vh - 354px),515px)}
-  #opGuide li{padding-inline:8px}
-  #opReferenceAlg{font-size:15px}
+@media(max-width:1050px){
+  .op-main{grid-template-columns:minmax(0,1fr) 260px}
+  .op-columns{padding-inline:9px}
+  .op-options .mode button{padding-inline:6px}
+  .op-stage{padding-inline:8px;scrollbar-gutter:auto}
+  #opTime{font-size:clamp(46px,7vw,68px)}
 }
 @media(max-width:800px){
-  .op-bar{flex-wrap:wrap;gap:8px 14px;min-height:0}
-  .op-main{display:block;flex:none}
-  .op-stage{min-height:calc(100dvh - 104px);padding:6px 12px 10px;gap:6px;overflow:visible}
+  .op-main{display:flex;flex-direction:column}
+  .op-active .history{flex:auto}
+  .op-active .ledger{min-height:50dvh}
+  .op-stage{min-height:auto;padding:6px 12px 10px;gap:6px;overflow:visible}
   #opPad{gap:6px}
-  #opGuide{grid-template-columns:1fr;gap:3px;padding:7px 10px;font-size:12px;line-height:1.4}
-  #opGuide b{margin-right:0}
-  #opGuide li{display:grid;grid-template-columns:32px 1fr;gap:8px;padding:0}
-  #opGuide li+li{border:0}
   .op-state{min-height:84px}
   #opQuestion{height:min(81vw,clamp(170px,80dvh - 355px,44dvh))}
   #opTime{font-size:clamp(46px,15vw,80px)}
   .op-actions{column-gap:4px}
   .op-actions button{padding-inline:7px}
-  #opReferenceAlg{font-size:15px}
   .op-side{border-left:0;border-top:1px solid var(--line);overflow:visible}
   .op-screen{max-width:420px;margin-inline:auto}
-}
-@media(max-width:440px){
-  .op-bar h2{margin-left:auto}
-  .op-bar .mode button{padding:5px 10px;font-size:13px}
 }
 @media(max-height:450px) and (max-width:800px){
   #opQuestion{height:min(38dvh,81vw)}
   #opTime{font-size:clamp(42px,13dvh,58px)}
 }
 @media(max-height:680px) and (min-width:801px){
-  .op-bar{min-height:58px}
   .op-stage{padding-block:8px 12px;gap:8px}
   .op-state{min-height:66px}
   #opStatus{font-size:17px}
-  #opGuide{padding:9px 0}
 }

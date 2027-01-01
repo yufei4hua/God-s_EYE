@@ -153,11 +153,11 @@ async function openPage(page){
   },Number(process.env.OP_SEED||20260))
   await page.reload()
   await page.waitForSelector('#engineStatus[data-state=ready]',{timeout:40000})
-  assert(await page.$('#opOpen'),'当前 dist/GodsEYE.html 未包含 OP 练习器，请先由协调者构建完整版')
+  assert(await page.$('#practiceGroup option[value="@OLL"]'),'当前 dist/GodsEYE.html 未包含 OP 练习器，请先由协调者构建完整版')
   await page.addScriptTag({content:fixture})
   await page.evaluate(()=>opFixture.install())
   await page.select('#practiceGroup','standard')
-  await page.click('#opOpen')
+  await page.select('#practiceGroup','@OLL')
   await page.waitForSelector('#opPage:not([hidden])',{timeout:5000})
   await page.evaluate(()=>{
     const root=document.querySelector('#opPage')
@@ -232,12 +232,12 @@ async function camera(page){
     const reference=()=>page.$eval('#opReferenceAlg',e=>e.textContent)
     const algShown=await reference()
     assert(algShown&&solves(q.state,algShown,mode),'参考手法应匹配当前题面')
-    const footer=()=>page.evaluate(()=>['#opReference','#opResync','#opGuide'].map(sel=>{
+    const sidebar=()=>page.evaluate(()=>['#opReference','#opResync','#opCameraCard'].map(sel=>{
       const {top,bottom}=document.querySelector(sel).getBoundingClientRect()
       return [top,bottom]
     }))
-    const runningFooter=await footer()
-    assert(runningFooter.every(([top,bottom])=>top>0&&bottom>top))
+    const runningSide=await sidebar()
+    assert(runningSide.every(([top,bottom])=>top>0&&bottom>top))
     assert(await page.$eval('#opResync',e=>e.disabled),'计时中不能重扫')
     if(!log.some(r=>r.mode===mode))await shot(mode.toLowerCase()+'-running')
     const alg=kind==='correct'?q.alg:
@@ -263,10 +263,12 @@ async function camera(page){
     if(covered)await page.evaluate(()=>opFixture.view.cover=false)
     const out=await snapshot(page)
     assert.equal(await reference(),algShown)
-    assert.deepEqual(await footer(),runningFooter,'判定后底部区域应保持原位')
+    assert.deepEqual(await sidebar(),runningSide,'判定后侧栏应保持原位')
     const bounds=await page.evaluate(()=>opBounds)
     for(const box of bounds)assert.deepEqual(box,bounds[0],'魔方位置与大小应保持不变 '+out.phases.join('>'))
-    const timing=await page.evaluate(mode=>JSON.parse(localStorage.getItem('godseye.op.v1.'+mode))[0].timing,mode)
+    const {timing,method}=await page.evaluate(mode=>JSON.parse(localStorage.getItem('godseye.op.v1.'+mode))[0],mode)
+    if(kind==='correct')assert(method?.grip,'相机识别出的参考手法应写入手法统计')
+    else assert.equal(method,undefined)
     assert.ok(timing&&timing.observationMs>=100&&timing.observationMs<850&&timing.executionTps>0,JSON.stringify({timing,out}))
     const row={mode,kind,name:q.name,alg,scanSec:(ms/1000).toFixed(1),verdict:out.data.verdict,phases:out.phases.join('>')}
     log.push(row)
@@ -281,7 +283,7 @@ async function camera(page){
     await openPage(page)
     // 模拟端点反光。画面里全部黄色贴纸（含中心）实际绘制成白色。
     await page.evaluate(()=>opFixture.glare(true))
-    await page.click('[data-op-mode=PLL]')
+    await page.select('#practiceGroup','@PLL')
     await phase(page,'offline')
     await page.click('#opConnect')
     await (await page.waitForSelector('#connectExternal:enabled')).click()
@@ -299,7 +301,7 @@ async function camera(page){
     console.log('初态扫描',await scanned('before','ready'),'ms')
     for(const kind of ['correct','correct','wrong','correct'])await attempt('PLL',kind)
     // PLL 末态满足 OLL 前置条件，切换模式可直接继续。
-    await page.click('[data-op-mode=OLL]')
+    await page.select('#practiceGroup','@OLL')
     for(const kind of ['correct','correct','wrong','correct','wrong'])await attempt('OLL',kind)
     // 高光仍然存在时主动重新识别。
     physical=cube.home
@@ -307,7 +309,7 @@ async function camera(page){
     await page.click(await page.$eval('#opResync',e=>!!e.offsetWidth)?'#opResync':'#opRescan')
     await phase(page,'before')
     await scanned('before','ready')
-    await page.click('#opClose')
+    await page.select('#practiceGroup','standard')
     await page.waitForSelector('#opPage[hidden]')
     writeFileSync('assets/op-camera.json',JSON.stringify(log,null,2))
     console.log('PASS OP 真实视觉验收 ·',log.length,'题')

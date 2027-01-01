@@ -1,6 +1,6 @@
 import {$,el,btn} from '../local/ui.js'
 import {formulaIcon} from './formula-icon.js'
-import {formulaCache,selectRange,orderCases,nickname} from './formula-stats.js'
+import {aggregateOp,formulaCache,selectRange,orderCases,nickname} from './formula-stats.js'
 
 const fmt=(x,n=2)=>Number.isFinite(x)?x.toFixed(n):'—'
 const pct=x=>fmt(100*x)+'%'
@@ -55,11 +55,23 @@ function fill(dialog,item){
   const title=el('h2','',nameOf(item)),head=el('div','formula-lead'),meta=el('div')
   title.id='formulaTitle'
   const text=el('p','',item.n+' 次 · '+pct(item.frequency))
-  text.append(el('span','','（理论 '+pct(item.theory)+'）'))
+  if(item.practice){
+    const {correct,uncertain}=item.practice
+    text.append(el('span','',' · 正确 '+correct+' · 错误 '+(item.n-correct-uncertain)+' · 未确认 '+uncertain))
+  }else text.append(el('span','','（理论 '+pct(item.theory)+'）'))
   if(!item.skip)text.append('　'+fmt(item.tps)+' TPS')
   meta.append(title,text)
-  if(!item.skip)meta.append(el('small','',!item.n?'当前范围内尚未出现':
-    (item.steps?'平均 '+fmt(item.steps.mean,1)+' 步':'暂无有效计时')+(item.timed!==item.n?' · '+item.timed+' 次有效计时':'')))
+  if(!item.skip){
+    const details=[]
+    if(!item.n)details.push('当前范围内尚未出现')
+    else{
+      if(item.steps)details.push('平均 '+fmt(item.steps.mean,1)+' 步')
+      else details.push('暂无有效计时')
+      if(item.practice||item.timed!==item.n)details.push(item.timed+' 次有效计时')
+      if(item.practice)details.push('已匹配手法 '+item.methods.reduce((n,m)=>n+m.n,0)+' 次')
+    }
+    meta.append(el('small','',details.join(' · ')))
+  }
   head.append(icon(item),meta)
   dialog.append(head)
   if(item.skip){
@@ -77,11 +89,12 @@ function fill(dialog,item){
     item.methods.forEach((m,i)=>{
       const row=el('div','formula-method'),body=el('div'),line=el('div','formula-title')
       line.append(el('span',!i&&m.n?'formula-flag':'',!i?m.n?'常用手法':'参考公式':m.n?'识别手序':'替代公式'),
-        el('small','',m.n?m.n+' 次 · '+pct(m.n/item.n):'未使用'))
+        el('small','',m.n?m.n+' 次 · '+pct(m.n/item.n):item.practice?'未匹配':'未使用'))
       const note=el('small','formula-method-data')
-      note.append(el('span','',m.n?fmt(m.steps?.mean,1)+' 步':m.referenceSteps+' 步'))
-      if(m.n)for(const text of ['观察 '+time(m.pause)+' s','执行 '+time(m.exec)+' s',fmt(m.tps)+' TPS'])
+      note.append(el('span','',m.steps?fmt(m.steps.mean,1)+' 步':(m.n?'参考 ':'')+m.referenceSteps+' 步'))
+      if(m.timed)for(const text of ['观察 '+time(m.pause)+' s','执行 '+time(m.exec)+' s',fmt(m.tps)+' TPS'])
         note.append(el('span','',text))
+      if(m.n&&!m.timed)note.append(el('span','','暂无分段计时'))
       if(m.source)note.append(el('span','formula-source',m.source))
       if(m.equivalentCount)note.append(el('span','','含 '+m.equivalentCount+' 次等价匹配'))
       body.append(line,notation(m.alg),note)
@@ -121,7 +134,7 @@ export function formulaDashboard(){
   const cards=$('formulaCards'),size=$('formulaSize')
   const library=globalThis.GE_FORMULAS
   const cache=formulaCache(library)
-  let rows=[],priorFilter,stats,serial=0
+  let rows=[],priorFilter,stats,serial=0,op=null
   function selection(){
     const count=input.valueAsNumber
     if(range.value==='n'&&(!Number.isSafeInteger(count)||count<1))return null
@@ -162,7 +175,8 @@ export function formulaDashboard(){
     title.append(el('small','',pll?'顶层置换':'顶面定向'))
     const jump=btn(other+(pll?' ↓':' ↑'),()=>$('formula'+other).scrollIntoView({behavior:'smooth'}),'link')
     head.append(title,el('span','formula-count',list.length+' 项 · '+count+' 次'),
-      el('small','formula-info','频率（次数） · 执行时间 · TPS'),jump)
+      el('small','formula-info','频率（次数） · 执行时间 · TPS'))
+    if(!op)head.append(jump)
     const grid=el('div','formula-grid')
     for(const item of list)grid.append(card(item,arrows.checked))
     if(!list.length)grid.append(el('p','formula-none','无匹配公式'))
@@ -170,7 +184,9 @@ export function formulaDashboard(){
     return box
   }
   function render(){
-    if(stats)cards.replaceChildren(section('PLL'),section('OLL'))
+    if(!stats)return
+    if(op)cards.replaceChildren(section(op.family))
+    else cards.replaceChildren(section('PLL'),section('OLL'))
   }
   async function update(){
     const token=++serial
@@ -179,26 +195,33 @@ export function formulaDashboard(){
     stats=null
     const selected=selection()
     if(!selected){
+      cards.replaceChildren()
       size.textContent='请输入大于 0 的整数'
       return
     }
     const current=()=>serial===token
-    const result=await cache.collect(selected,current,n=>{size.textContent='核验局面 '+n+' / '+selected.length})
-    if(!result)return
+    const result=op?aggregateOp(library,op.family,selected):await cache.collect(selected,current,n=>{size.textContent='核验局面 '+n+' / '+selected.length})
+    if(!result||!current())return
     stats=result
-    size.textContent=selected.length+' 把'+(selected.length?'':' · 显示参考公式')
+    size.textContent=(op?.example?'示例 · ':'')+selected.length+' 把'+(selected.length?'':' · 显示参考公式')
     render()
   }
   input.oninput=range.onchange=from.onchange=to.onchange=update
   search.oninput=order.onchange=arrows.onchange=render
   return {
     review,
-    setGroup(group,filter){
-      rows=group
+    setGroup(group,filter,practice=null){
+      if(practice?.family!==op?.family)search.value=''
+      if(!!practice!==!!op){
+        priorFilter=null
+        for(const option of range.options)if(['import','timed'].includes(option.value))option.hidden=!!practice
+      }
+      op=practice
+      rows=op?group.map(r=>({...r,stopped_at:r.at})):group
       if(filter!==priorFilter)range.value=priorFilter=filter
     },
     show(){
-      cache.prune(rows)
+      if(!op)cache.prune(rows)
       update()
     },
     stop(){serial++;stats=null}

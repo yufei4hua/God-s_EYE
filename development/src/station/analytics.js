@@ -8,7 +8,7 @@ const stamp=new Intl.DateTimeFormat('zh-CN',{month:'numeric',day:'numeric',hour:
 const pressed=(node,value)=>node.setAttribute('aria-pressed',String(value))
 const value=(id,text)=>{$(id).textContent=text}
 
-export function analysisPage({openReview,back,filter,getHistory,formulas}){
+export function analysisPage({openReview,back,filter,getHistory,formulas,opGroup}){
   const page=$('analytics'),display=$('analysisPlots'),input=$('windowN')
   const tools=$('intervals'),tabs=$('stageGroup'),legend=$('stageLegend')
   const method=$('averageMethod'),scope=$('analysisFilter')
@@ -19,7 +19,7 @@ export function analysisPage({openReview,back,filter,getHistory,formulas}){
   let tab='trend'
   function switchTab(name){
     if(tab!==name)page.scrollTop=0
-    tab=name
+    if(!opGroup())tab=name
     $('trendPanel').hidden=$('analysisCount').hidden=name!=='trend'
     $('phaseStats').hidden=name!=='stats'
     $('formulaPanel').hidden=name!=='formula'
@@ -166,6 +166,14 @@ export function analysisPage({openReview,back,filter,getHistory,formulas}){
   })
   for(const id of ['totalChart','stageChart'])resize.observe($(id))
   function refresh(shown,canCompare,all=shown){
+    const op=opGroup()
+    if(op){
+      if(page.hidden)return
+      formulas.setGroup(op.rows,'all',op)
+      $('analysisTabs').hidden=false
+      switchTab('formula')
+      return
+    }
     formulas.setGroup(canCompare?all:[],$('filter').value)
     if(page.hidden)return
     if(priorFilter!==$('filter').value)selectedId=null
@@ -179,7 +187,9 @@ export function analysisPage({openReview,back,filter,getHistory,formulas}){
     get visible(){return !page.hidden},
     show(visible){
       page.hidden=!visible
+      const practice=opGroup()?$('opPage'):$('practice')
       $('practice').hidden=visible
+      practice.hidden=visible
       pressed($('openAnalysis'),visible)
       if(visible){
         focusId=document.activeElement?.id
@@ -193,7 +203,7 @@ export function analysisPage({openReview,back,filter,getHistory,formulas}){
         selectedId=null
         const node=focusId==='trend'?$('trend'):$('openAnalysis')
         node.focus({preventScroll:true});node.blur()
-        $('practice').scrollIntoView({block:'nearest'})
+        practice.scrollIntoView({block:'nearest'})
       }
     }
   }
