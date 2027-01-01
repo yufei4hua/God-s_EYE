@@ -213,7 +213,7 @@ async function camera(page){
     assert.equal(state.data.phase,to,JSON.stringify(state))
     return sec*1000
   }
-  async function attempt(mode,kind){
+  async function start(mode){
     await phase(page,'ready')
     // 出结果后保留上一题供对照，首题或换模式后只有遮罩。按住期间也不得换成新题。
     const picture=()=>page.$eval('#opQuestion',e=>e.innerHTML)
@@ -227,6 +227,10 @@ async function camera(page){
     await page.waitForSelector('#opPage[data-armed=true]',{timeout:3000})
     assert.equal(await picture(),before,'松开前题面已变化')
     await page.keyboard.up('Space')
+  }
+  async function attempt(mode,kind,{started=false,autoNext=false}={}){
+    if(!started)await start(mode)
+    else await page.evaluate(()=>{opPhases.length=opBounds.length=0})
     await phase(page,'running')
     const q=await readQuestion(page,mode)
     const reference=()=>page.$eval('#opReferenceAlg',e=>e.textContent)
@@ -259,22 +263,27 @@ async function camera(page){
     await page.keyboard.press('Space',{delay:50})
     // 停表后进入末态识别，再在 Worker 内双向追踪。
     await page.waitForFunction(()=>opPhases.includes('after'),{timeout:8000})
-    const ms=await scanned('after','ready')
+    const ms=await scanned('after',autoNext?'running':'ready')
     if(covered)await page.evaluate(()=>opFixture.view.cover=false)
     const out=await snapshot(page)
-    assert.equal(await reference(),algShown)
-    assert.deepEqual(await sidebar(),runningSide,'判定后侧栏应保持原位')
+    if(!autoNext)assert.equal(await reference(),algShown)
+    const afterSide=await sidebar()
+    // 换题后参考手法数量会变，只比较参考区顶端和相机控件的位置。
+    if(autoNext){
+      assert.equal(afterSide[0][0],runningSide[0][0])
+      assert.deepEqual(afterSide.slice(1),runningSide.slice(1))
+    }else assert.deepEqual(afterSide,runningSide,'判定后侧栏应保持原位')
     const bounds=await page.evaluate(()=>opBounds)
     for(const box of bounds)assert.deepEqual(box,bounds[0],'魔方位置与大小应保持不变 '+out.phases.join('>'))
-    const {timing,method}=await page.evaluate(mode=>JSON.parse(localStorage.getItem('godseye.op.v1.'+mode))[0],mode)
+    const {timing,method,correct,uncertain}=await page.evaluate(mode=>JSON.parse(localStorage.getItem('godseye.op.v1.'+mode))[0],mode)
     if(kind==='correct')assert(method?.grip,'相机识别出的参考手法应写入手法统计')
     else assert.equal(method,undefined)
     assert.ok(timing&&timing.observationMs>=100&&timing.observationMs<850&&timing.executionTps>0,JSON.stringify({timing,out}))
-    const row={mode,kind,name:q.name,alg,scanSec:(ms/1000).toFixed(1),verdict:out.data.verdict,phases:out.phases.join('>')}
+    const row={mode,kind,name:q.name,alg,scanSec:(ms/1000).toFixed(1),verdict:autoNext&&correct&&!uncertain?'correct':out.data.verdict,phases:out.phases.join('>')}
     log.push(row)
     console.log(JSON.stringify(row))
-    assert.equal(out.data.verdict,kind==='correct'?'correct':'wrong',JSON.stringify(out))
-    assert(out.name.includes(q.name),'页面图案名 '+out.name+' 与题面 '+q.name+' 不符')
+    assert.equal(row.verdict,kind==='correct'?'correct':'wrong',JSON.stringify(out))
+    if(!autoNext)assert(out.name.includes(q.name),'页面图案名 '+out.name+' 与题面 '+q.name+' 不符')
     // 末态直接作为下一题初态，中途不得要求重新扫描初态。
     assert(!out.phases.includes('before'),'未继承末态 '+out.phases)
     await shot(mode.toLowerCase()+'-'+kind)
@@ -302,7 +311,10 @@ async function camera(page){
     for(const kind of ['correct','correct','wrong','correct'])await attempt('PLL',kind)
     // PLL 末态满足 OLL 前置条件，切换模式可直接继续。
     await page.select('#practiceGroup','@OLL')
-    for(const kind of ['correct','correct','wrong','correct','wrong'])await attempt('OLL',kind)
+    for(const kind of ['correct','correct','wrong'])await attempt('OLL',kind)
+    await page.click('#opAutoStart')
+    await attempt('OLL','correct',{autoNext:true})
+    await attempt('OLL','wrong',{started:true})
     // 高光仍然存在时主动重新识别。
     physical=cube.home
     await show(physical)

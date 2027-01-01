@@ -280,3 +280,30 @@ test('拍表时遮挡，双向推断的末态还需满足实测色块和模式�
     if(!ok){s.tick(25);assert.equal(s.phase,'blocked');assert.equal(s.attempt.ms,1500)}
   }
 })
+
+test('自动起表仅在正确判定后启动，沿用末态并从解算结束开始计时',async()=>{
+  const {s,env,frame}=setup({autoStart:()=>true,solve:async()=>({steps:9})})
+  frame('ready','initial',11)
+  assert.equal(s.phase,'ready')
+  run(s)
+  env.now=23
+  frame('ready','good',22)
+  await Promise.resolve()
+  assert.equal(s.phase,'running')
+  assert.equal(s.attempt.start,23000)
+  assert.equal(s.attempt.before,'good')
+  assert.equal(s.attempt.question.id,'q1')
+  assert.equal(env.finished[0].ms,1500)
+  s.down('KeyA',24500)
+  frame('ready','wrong',25)
+  await Promise.resolve()
+  assert.equal(s.phase,'ready')
+  assert.equal(s.last.correct,false)
+  s.solve=async()=>null
+  run(s,26000,28000)
+  frame('ready','good',29)
+  await Promise.resolve()
+  assert.equal(s.phase,'ready')
+  assert.equal(s.last.uncertain,true)
+  assert.equal(env.finished.length,3)
+})

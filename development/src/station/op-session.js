@@ -10,8 +10,8 @@ const quietSec=4
 const bounceMs=100
 
 export class OpSession {
-  constructor({makeQuestion,allowed,judge,play,Scanner,solve,connected,now=()=>performance.now()/1000,changed=()=>{},finished=()=>{}}){
-    Object.assign(this,{makeQuestion,allowed,judge,play,Scanner,solve,connected,now,changed,finished})
+  constructor({makeQuestion,allowed,judge,play,Scanner,solve,connected,autoStart=()=>false,now=()=>performance.now()/1000,changed=()=>{},finished=()=>{}}){
+    Object.assign(this,{makeQuestion,allowed,judge,play,Scanner,solve,connected,autoStart,now,changed,finished})
     this.mode='OLL';this.source='camera'
     this.randomAngle=true;this.strictAUF=false
     this.clear()
@@ -57,10 +57,11 @@ export class OpSession {
   confirm(){
     if(this.phase==='confirm')this.ready(solvedState)
   }
-  ready(state,notice=''){
+  ready(state,notice='',startNow=false){
     this.before=state;this.attempt=null
     try{this.draw()}
     catch(e){return this.enter('blocked','无法生成题目 · '+e.message)}
+    if(startNow)return this.start(this.now()*1000)
     this.enter('ready',notice)
   }
   // 题目在起表前抽好，页面只在起表后读取 attempt。
@@ -116,6 +117,9 @@ export class OpSession {
   up(input,t){
     if(this.armed!==input)return
     // 换阶段时会清除 armed，扫描期间按住的键不会在就绪后误起表。
+    this.start(t)
+  }
+  start(t){
     this.attempt={question:this.next,before:this.before,start:t,rows:[],times:[]}
     this.next=this.last=null
     this.enter('running')
@@ -253,7 +257,7 @@ export class OpSession {
     this.attempt=null
     this.finished(this.last,{manualAlg,stoppedAt})
     if(canContinue&&this.source==='camera'&&!this.connected())this.enter('offline')
-    else if(canContinue)this.ready(after)
+    else if(canContinue)this.ready(after,'',this.last.correct&&this.autoStart())
     else{
       this.before=this.next=null
       const notice=(reason||(this.mode==='PLL'?'前两层或黄色顶面已被破坏':'前两层已被破坏'))+'。本题记为错误'

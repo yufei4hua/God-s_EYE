@@ -54,6 +54,7 @@ const markup=`
         </div>
       </div>
       <div id="opAngle" class="op-card-head"><span class="note" id="opViewHint"></span><button type="button" class="link" id="opResetView">复位视角</button></div>
+      <label class="check-field"><input type="checkbox" id="opAutoStart">自动起表<small>答对后立即开始下一题</small></label>
       <label class="check-field"><input type="checkbox" id="opRandom">随机角度</label>
       <label class="check-field"><input type="checkbox" id="opStrict">严格 AUF<small id="opStrictNote"></small></label>
     </section>
@@ -90,6 +91,7 @@ export function mountOp({camera,processor,canOpen,onActive,onGroupChange,onHisto
   let active=false,frame,ticker,rows=[],lastRow=null,warned=false,held=null
   let shownQuestion,shownRows,shownPhase,preview,examples
   const session=new OpSession({makeQuestion,allowed,judge,play,Scanner:OpScanner,
+    autoStart:()=>$('opAutoStart').checked&&!document.hidden&&!blocked(),
     solve:clip=>processor.solveOp(clip),
     connected:()=>!!visionAvailable&&!!camera.connected,changed:()=>{if(active)render()},finished:save})
   const saved=history.get('settings')||{}
@@ -97,6 +99,7 @@ export function mountOp({camera,processor,canOpen,onActive,onGroupChange,onHisto
   let view=saved.view==='icon'?'icon':'cube'
   if(saved.mode==='PLL')session.mode='PLL'
   session.source=visionAvailable&&saved.source!=='manual'?'camera':'manual'
+  $('opAutoStart').checked=saved.autoStart===true
   session.randomAngle=saved.randomAngle!==false
   session.strictAUF=saved.strictAUF===true
   camera.opCentered=saved.centered!==false
@@ -105,7 +108,7 @@ export function mountOp({camera,processor,canOpen,onActive,onGroupChange,onHisto
   const remember=()=>{
     const {mode,randomAngle,strictAUF}=session
     // 缺少内核时只能手输，不覆盖用户原来选择的相机判定。
-    stored(history.set('settings',{mode,view,angle:cameraAngle,randomAngle,strictAUF,centered:camera.opCentered,source:visionAvailable?session.source:saved.source}))
+    stored(history.set('settings',{mode,view,angle:cameraAngle,autoStart:$('opAutoStart').checked,randomAngle,strictAUF,centered:camera.opCentered,source:visionAvailable?session.source:saved.source}))
   }
   function stored(ok){
     if(ok||warned)return
@@ -140,7 +143,7 @@ export function mountOp({camera,processor,canOpen,onActive,onGroupChange,onHisto
     if(phase==='offline')return session.attempt?'重新连接后继续扫描本题的结果，请不要拧动魔方。':
       '黄顶绿前，露出顶面和两个侧面的顶排。'
     if(phase==='confirm')return need(mode)+'不必完全复原。准备好后，每题接着上一题的状态做。'
-    if(phase==='running')return '做完按任意键停表'
+    if(phase==='running')return $('opAutoStart').checked?'Esc 退出自动起表，其他键停表':'做完按任意键停表'
     if(phase==='input')return '按黄顶绿前输入刚才执行的手序。'
     if(phase==='ready')return session.armed!=null?'松开后显示新题':manual?
       hold()+'按下空格，松开起表':
@@ -414,6 +417,7 @@ export function mountOp({camera,processor,canOpen,onActive,onGroupChange,onHisto
     lastRow=preview=null;rows=[]
     render()
   }
+  $('opAutoStart').onchange=()=>{remember();render()}
   $('opRandom').onchange=()=>{session.configure({randomAngle:$('opRandom').checked});remember()}
   $('opStrict').onchange=()=>{session.configure({strictAUF:$('opStrict').checked});remember()}
   // 只换取景，不经过练习状态机，已拍表的成绩和已有扫描进度都保留。
@@ -437,11 +441,17 @@ export function mountOp({camera,processor,canOpen,onActive,onGroupChange,onHisto
   window.addEventListener('keydown',e=>{
     if(blocked()||e.isComposing)return
     const code=e.code||e.key
-    // 停表优先于 Esc、方向键和控件快捷键。按住停表键时不要在手序框里输入重复字符。
+    // 自动起表时 Esc 只关闭连练，保留当前计时。按住停表键时不要在手序框里输入重复字符。
     if(session.phase==='running'||(e.repeat&&held===code)){
       e.preventDefault();e.stopImmediatePropagation()
       if(!e.repeat){
         held=code
+        if(code==='Escape'&&$('opAutoStart').checked){
+          $('opAutoStart').checked=false
+          remember()
+          render()
+          return
+        }
         session.down(code,e.timeStamp)
       }
       return
